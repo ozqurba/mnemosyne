@@ -148,6 +148,39 @@ links open.
 Tools that connect to the target itself (nmap, traceroute, httpx: `active = true` in the tool
 file) ask before every run.
 
+### Browser extension
+
+On a profile or any page, the Mnemosyne button in Firefox or Chromium reads the page into a
+node of your case:
+
+1. Pick the case and the node (search: `ozqurex`, `example.org`…). The extension asks Mnemosyne
+   what the node is already linked to.
+2. **Read this page** lists where the case's own values appear on the page, then what is new:
+   emails, phones, profiles on other sites (GitHub, X, Instagram, Telegram, LinkedIn, Mastodon…),
+   wallets and IPs, each with the words around it. Values the case already has start unticked.
+3. **Send to Mnemosyne**: the ticked ones, the page itself (a URL node with its title and
+   description) and a screenshot of the visible part come to the review window. The screenshot is
+   kept as a photo, pinned to the node.
+
+`Alt+Shift+M` opens it. It reads only the tab it is used on, only when asked (no access to sites
+otherwise), and talks to nothing but Mnemosyne on this computer: the browser starts Mnemosyne as a
+*native messaging host*, a program it talks to over a pipe, so no port is opened, and only this
+extension may start it.
+
+Set it up from the name at the top left → **Browser extension** → **Set up** next to the browser.
+This writes the extension into Mnemosyne's data folder and tells the browser where Mnemosyne is
+(a small file in the browser's folder; on Windows a registry key). Then load it:
+
+- **Chromium, Chrome, Brave, Vivaldi, Edge**: open `chrome://extensions`, turn on *Developer
+  mode*, press *Load unpacked* and pick the folder shown.
+- **Firefox, LibreWolf**: open `about:debugging#/runtime/this-firefox`, press *Load Temporary
+  Add-on* and pick `manifest.json` in the folder shown. Firefox forgets it when it closes; to
+  keep it, sign it for yourself on addons.mozilla.org (free, "On your own"), then install the
+  signed file.
+
+Browsers installed as Flatpaks cannot start programs outside their sandbox, so the extension
+does not work in them. The extension's source is in `extension/`.
+
 ### Tool library
 
 **+ More tools** under *Run a tool* opens the library: ready-made tools, each with what it
@@ -342,7 +375,7 @@ ydotool, wtype, grim).
 ```
 <root>/<slug>/mnemosyne.db   SQLite: nodes, links, sources, photos, notes
 <root>/<slug>/shots/         original screenshots
-<root>/<slug>/imports/       inbox: files dropped here (or by mnemo push) go to the review window
+<root>/<slug>/imports/       inbox: files dropped here (or by mnemo push, or the browser extension) go to the review window
 <root>/<slug>/exports/       one folder per export
 <root>/<slug>/captures/      one folder per web capture: page.html, capture.json
 <root>/<slug>/runs/          one folder per tool run: command.txt, stdout.txt, stderr.txt, the tool's report
@@ -352,4 +385,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Shodan, VirusTotal, Hunter, HIBP, SecurityTrails, AbuseIPDB ve GreyNoise kendi API anahtarınla çalışır: sol üstte **Mnemosyne → Keys**'e anahtarı yapıştır; sistemin anahtar kasasına (KWallet, GNOME Keyring, Keychain, Credential Manager) gider, dosyaya, vakaya ve dışa aktarıma hiç yazılmaz, yalnızca kendi servisine gider. Araç düğmeleri düğüm panelinin en üstündedir; hedefe doğrudan bağlanan araçlar (nmap, traceroute, httpx) her seferinde sorar. Bir düğüm bir web sayfasını gösteriyorsa **Open in browser** altında listelenir; ilk tıklamada hangi tarayıcının (Firefox, Tor Browser, Mullvad, Brave, Chromium…) ve gizli pencerenin kullanılacağı sorulur, sol üstteki addan değiştirilir. **+ More tools** araç kütüphanesini açar: theHarvester, subfinder, amass, crt.sh, dnstwist, urlscan.io, httpx, Shodan InternetDB, IP location, nmap, traceroute ve PhoneInfoga. Her birinde komut, kurulu olup olmadığı, nasıl kurulacağı ve değeri kimin göreceği yazar; **Add** düğmesini ekler. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Shodan, VirusTotal, Hunter, HIBP, SecurityTrails, AbuseIPDB ve GreyNoise kendi API anahtarınla çalışır: sol üstte **Mnemosyne → Keys**'e anahtarı yapıştır; sistemin anahtar kasasına (KWallet, GNOME Keyring, Keychain, Credential Manager) gider, dosyaya, vakaya ve dışa aktarıma hiç yazılmaz, yalnızca kendi servisine gider. Araç düğmeleri düğüm panelinin en üstündedir; hedefe doğrudan bağlanan araçlar (nmap, traceroute, httpx) her seferinde sorar. Bir düğüm bir web sayfasını gösteriyorsa **Open in browser** altında listelenir; ilk tıklamada hangi tarayıcının (Firefox, Tor Browser, Mullvad, Brave, Chromium…) ve gizli pencerenin kullanılacağı sorulur, sol üstteki addan değiştirilir. **+ More tools** araç kütüphanesini açar: theHarvester, subfinder, amass, crt.sh, dnstwist, urlscan.io, httpx, Shodan InternetDB, IP location, nmap, traceroute ve PhoneInfoga. Her birinde komut, kurulu olup olmadığı, nasıl kurulacağı ve değeri kimin göreceği yazar; **Add** düğmesini ekler. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Tarayıcı eklentisi: sol üstte **Mnemosyne → Browser extension → Set up**, sonra tarayıcıda yükle (Chromium: `chrome://extensions` → Developer mode → Load unpacked; Firefox: `about:debugging` → Load Temporary Add-on). Bir profil sayfasında eklentiyi aç (`Alt+Shift+M`), vakayı ve düğümü seç, **Read this page**: vakanın bildikleri sayfada nerede geçiyor, yeni e-posta, telefon, başka sitelerdeki hesaplar, cüzdan ve IP'ler listelenir; seçtiklerin sayfanın ekran görüntüsüyle birlikte onay penceresine gelir, görüntü düğüme iğnelenir. Eklenti yalnızca tıkladığın sekmeyi okur ve yalnızca bu bilgisayardaki Mnemosyne ile konuşur; port açılmaz. Flatpak tarayıcılarda çalışmaz. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.

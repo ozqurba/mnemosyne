@@ -36,6 +36,8 @@ export const app = $state({
   /** The "Open links in" chooser is open; resolves with false when cancelled. */
   /** The API keys page is open. */
   keysOpen: false,
+  /** The browser extension page is open. */
+  extOpen: false,
   pickBrowser: null as { resolve: (chosen: boolean) => void } | null,
   /** Candidates waiting for review before they go on the graph. */
   preview: null as Batch | null,

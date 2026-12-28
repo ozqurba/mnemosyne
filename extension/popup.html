@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header><strong>Mnemosyne</strong><span id="status" class="muted"></span></header>
+
+  <section id="nohost" hidden>
+    <p><strong>Mnemosyne is not set up for this browser yet.</strong></p>
+    <p class="muted">In Mnemosyne, click the name at the top left, then <em>Browser extension</em>, and press <em>Set up</em> for this browser. Then open this again.</p>
+    <p class="muted small" id="nohost-why"></p>
+  </section>
+
+  <section id="main" hidden>
+    <label>Case <select id="case"></select></label>
+    <label>Node <input id="q" placeholder="Search the case: ozqurex, example.org…" autocomplete="off" /></label>
+    <ul id="found" class="list"></ul>
+    <div id="node" hidden>
+      <div class="chosen"><span id="node-type" class="muted"></span> <strong id="node-value"></strong> <button id="node-clear" class="link">change</button></div>
+      <div id="near" class="muted small"></div>
+      <button id="read" class="primary">Read this page</button>
+    </div>
+    <p id="msg0" class="small"></p>
+
+    <div id="result" hidden>
+      <h3>Known on this page</h3>
+      <ul id="matches" class="list small"></ul>
+      <h3>Found here <span id="count" class="muted"></span></h3>
+      <div class="row small"><button id="all" class="link">all</button> · <button id="none" class="link">none</button></div>
+      <ul id="items" class="list items"></ul>
+      <label class="check"><input type="checkbox" id="shot" checked /> Keep a screenshot of what is visible, as evidence</label>
+      <button id="send" class="primary">Send to Mnemosyne</button>
+      <p id="msg" class="small"></p>
+      <p class="muted small">You review everything in Mnemosyne before it goes on the board.</p>
+    </div>
+  </section>
+  <script src="reader.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

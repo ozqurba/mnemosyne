@@ -62,6 +62,7 @@ export type ToolInfo = {
   /** It connects to the target itself (a scan): asked before every run. */
   active: boolean;
 };
+export type ExtTarget = { id: string; name: string; firefox: boolean; found: boolean; flatpak: boolean; ready: boolean; ext_dir: string };
 export type KeyInfo = { name: string; title: string; get_url: string; set: boolean; saved: string; hint: string };
 export type Browser = { id: string; name: string; private: boolean; always_private: boolean; path: string };
 export type RunStarted = { id: number; tool: string; value: string; command: string; dir: string };
@@ -143,6 +144,9 @@ export const api = {
   tools: () => invoke<ToolInfo[]>("tools_list"),
   toolTrust: (id: string) => invoke<void>("tool_trust", { id }),
   toolsFolder: () => invoke<string>("tools_folder"),
+  extTargets: () => invoke<ExtTarget[]>("extension_targets"),
+  extSetup: (browser: string) => invoke<string>("extension_setup", { browser }),
+  extRemove: (browser: string) => invoke<void>("extension_remove", { browser }),
   keys: () => invoke<KeyInfo[]>("keys_list"),
   keySet: (name: string, value: string) => invoke<void>("key_set", { name, value }),
   keyRemove: (name: string) => invoke<void>("key_remove", { name }),
@@ -168,7 +172,8 @@ export const api = {
     invoke<string>("export_file", bytes, { headers: { "x-dir": dir, "x-name": name } }),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   photoDataUrl: (path: string) => invoke<string>("photo_data_url", { path }),
-  inboxTake: () => invoke<{ file: string; batch: Batch | null; error: string | null } | null>("inbox_take"),
+  /** `photo`: a screenshot from the browser extension went on the board. */
+  inboxTake: () => invoke<{ file: string; batch: Batch | null; error: string | null; photo: boolean } | null>("inbox_take"),
 };
 
 /** Types left out by "Leave out people" (same list as the Rust side). */

@@ -1,6 +1,7 @@
 <script lang="ts">
   import BrowserPick from "./lib/BrowserPick.svelte";
   import KeysDialog from "./lib/KeysDialog.svelte";
+  import ExtensionDialog from "./lib/ExtensionDialog.svelte";
   import { onMount } from "svelte";
   import { api, errText, type CaseInfo } from "./lib/api";
   import { app, reload, toast, act, undoRedo } from "./lib/state.svelte";
@@ -86,6 +87,7 @@
       for (let i = 0; i < 20; i++) {
         const item = await api.inboxTake();
         if (!item) break;
+        if (item.photo) await reload();
         if (item.error) toast(`imports/${item.file}: ${item.error} (moved to imports/failed/)`, true);
         else if (item.batch && batchUseful(item.batch)) review(item.batch);
         else toast(`imports/${item.file}: nothing new`);
@@ -263,6 +265,7 @@
     </div>
   {/if}
   {#if app.keysOpen}<KeysDialog />{/if}
+  {#if app.extOpen}<ExtensionDialog />{/if}
   {#if app.pickBrowser}<BrowserPick />{/if}
   {#if app.dragCard}
     <div class="drag-ghost" style="left:{app.dragCard.x + 12}px; top:{app.dragCard.y + 12}px">{app.dragCard.label}</div>

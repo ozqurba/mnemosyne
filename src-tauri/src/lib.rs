@@ -12,6 +12,8 @@ mod platform;
 mod library;
 mod browser;
 mod keys;
+mod bridge;
+mod extension;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -49,6 +51,15 @@ fn root() -> PathBuf {
 }
 
 /// `mnemo push …` (or `mnemosyne push …`): write into a case's imports/ folder and exit.
+/// Run as the browser extension's native messaging host?
+pub fn host_call(args: &[String]) -> bool {
+    bridge::is_host_call(args)
+}
+
+pub fn host_cli() -> i32 {
+    bridge::serve(&root())
+}
+
 pub fn push_cli(args: &[String]) -> i32 {
     inbox::push(&root(), args)
 }
@@ -576,6 +587,21 @@ async fn capture_take(app: AppHandle, s: State<'_, AppState>, lookup: bool, save
 }
 
 #[tauri::command]
+fn extension_targets() -> Vec<extension::Target> {
+    extension::targets()
+}
+
+#[tauri::command]
+fn extension_setup(browser: String) -> Res<String> {
+    extension::setup(&browser)
+}
+
+#[tauri::command]
+fn extension_remove(browser: String) -> Res<()> {
+    extension::remove(&browser)
+}
+
+#[tauri::command]
 fn keys_list() -> Vec<keys::KeyInfo> {
     keys::list()
 }
@@ -648,9 +674,33 @@ struct InboxItem {
     file: String,
     batch: Option<Batch>,
     error: Option<String>,
+    /// A screenshot from the browser extension was added to the board.
+    photo: bool,
 }
 
 /// Take the oldest file waiting in imports/, read it, and file it away.
+/// The extension's screenshot of a page: kept as a photo card, pinned to the node.
+fn browser_evidence(c: &Case, ev: &inbox::Evidence) -> Res<()> {
+    let src = c.dir.join("imports").join(".evidence").join(&ev.file);
+    let bytes = std::fs::read(&src).map_err(|e| e.to_string())?;
+    c.step("Page from the browser")?;
+    let card = c.add_photo_full(&bytes, "png", &ev.url, "", "browser extension")?;
+    let text = format!(
+        "Seen in the browser: {}\n{}\nCaptured {} (visible part of the page)",
+        if ev.title.is_empty() { "(no title)" } else { &ev.title },
+        ev.url,
+        if ev.captured_utc.is_empty() { db::now_utc() } else { ev.captured_utc.clone() }
+    );
+    c.update_card(card.id, &text, &ev.url)?;
+    if let Some(id) = ev.pin {
+        let _ = c.link_card(card.id, id, true); // the node may have been deleted since
+    }
+    let done = c.dir.join("imports").join("done");
+    std::fs::create_dir_all(&done).map_err(|e| e.to_string())?;
+    let _ = std::fs::rename(&src, done.join(&ev.file));
+    Ok(())
+}
+
 #[tauri::command]
 fn inbox_take(s: State<AppState>) -> Res<Option<InboxItem>> {
     with_case(&s, |c| {
@@ -662,13 +712,18 @@ fn inbox_take(s: State<AppState>) -> Res<Option<InboxItem>> {
             .and_then(|t| inbox::parse(&file, &t));
         match parsed {
             Ok(mut b) => {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let photo = match inbox::evidence_of(&text) {
+                    Some(ev) => browser_evidence(c, &ev).map_err(|e| b.notes.push(format!("Screenshot not kept: {e}"))).is_ok(),
+                    None => false,
+                };
                 c.annotate(&mut b)?;
                 inbox::file_away(&path, None)?;
-                Ok(Some(InboxItem { file, batch: Some(b), error: None }))
+                Ok(Some(InboxItem { file, batch: Some(b), error: None, photo }))
             }
             Err(e) => {
                 inbox::file_away(&path, Some(&e))?;
-                Ok(Some(InboxItem { file, batch: None, error: Some(e) }))
+                Ok(Some(InboxItem { file, batch: None, error: Some(e), photo: false }))
             }
         }
     })
@@ -685,7 +740,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

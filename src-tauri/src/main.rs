@@ -26,6 +26,9 @@ fn main() {
     // `mnemosyne push …`, or `mnemo push …` through the mnemo link: no window.
     let args: Vec<String> = std::env::args().collect();
     let prog = args.first().and_then(|a| std::path::Path::new(a).file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if mnemosyne_lib::host_call(&args) {
+        std::process::exit(mnemosyne_lib::host_cli());
+    }
     if args.get(1).map(String::as_str) == Some("push") {
         // A Windows GUI program has no console of its own: borrow the one it was typed in.
         #[cfg(windows)]

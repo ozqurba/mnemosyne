@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Mnemosyne",
+  "version": "0.1.0",
+  "description": "Read the page you are on into a node of your Mnemosyne case. Talks only to the Mnemosyne app on this computer.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "mnemosyne@ozqurba.github.io",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Mnemosyne",
+    "default_icon": {
+      "32": "icons/32.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "32": "icons/32.png",
+    "128": "icons/128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Read this page into Mnemosyne"
+    }
+  }
+}

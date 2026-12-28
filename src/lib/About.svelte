@@ -59,6 +59,7 @@
       <div class="small">Links open in <strong>{prefs.browser ? (prefs.browser === "system" ? "the default browser" : prefs.name + (prefs.private ? ", private" : "")) : "a browser you pick the first time"}</strong>
         · <button class="link" onclick={change}>Change</button></div>
       <div class="small">API keys for Shodan, VirusTotal… · <button class="link" onclick={() => ((open = false), (app.keysOpen = true))}>Keys</button></div>
+      <div class="small">Read pages into a case from Firefox or Chromium · <button class="link" onclick={() => ((open = false), (app.extOpen = true))}>Browser extension</button></div>
       <p class="muted small">The check asks api.github.com for the newest release; GitHub sees your IP. It never runs unless you press the button or tick the box.</p>
     </div>
   {/if}

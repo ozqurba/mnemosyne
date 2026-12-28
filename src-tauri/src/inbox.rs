@@ -84,6 +84,32 @@ pub fn from_push_json(text: &str, tool: &str, detail: &str) -> Result<Batch, Str
     Ok(b)
 }
 
+/// A page screenshot sent by the browser extension along with its findings.
+#[derive(Deserialize, Debug)]
+pub struct Evidence {
+    /// File name inside imports/.evidence/.
+    pub file: String,
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub captured_utc: String,
+    /// Node the page was read for: the screenshot is pinned to it.
+    #[serde(default)]
+    pub pin: Option<i64>,
+}
+
+pub fn evidence_of(text: &str) -> Option<Evidence> {
+    #[derive(Deserialize)]
+    struct W {
+        evidence: Option<Evidence>,
+    }
+    let ev = serde_json::from_str::<W>(text).ok()?.evidence?;
+    // A plain file name in .evidence/, nothing else.
+    let ok = !ev.file.is_empty() && ev.file.ends_with(".png") && !ev.file.contains(['/', '\\']) && !ev.file.starts_with('.');
+    ok.then_some(ev)
+}
+
 /// Read one dropped file. `name` is its file name (some tools put the target in it).
 pub fn parse(name: &str, text: &str) -> Result<Batch, String> {
     // Pushed files are named <time>-<tool>-<original name>.
