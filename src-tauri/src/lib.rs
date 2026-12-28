@@ -176,6 +176,32 @@ struct UpdateInfo {
     latest: String,
     url: String,
     newer: bool,
+    /// Installed from a release package that can update itself (AppImage, Windows installer,
+    /// macOS app). A copy built from source (install.sh) cannot.
+    installable: bool,
+}
+
+fn self_updating() -> bool {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let from_source = exe.components().any(|c| c.as_os_str() == "target") || exe.starts_with(dirs::home_dir().unwrap_or_default().join(".local"));
+    if cfg!(target_os = "linux") {
+        std::env::var_os("APPIMAGE").is_some()
+    } else {
+        !from_source
+    }
+}
+
+/// Download the newer release, check its signature (the public key is in tauri.conf.json;
+/// the private one never leaves the release workflow), install it and start it.
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Res<()> {
+    use tauri_plugin_updater::UpdaterExt;
+    if !self_updating() {
+        return Err("This copy was built from source: download the new version or run install.sh again".into());
+    }
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("No newer version")?;
+    up.download_and_install(|_, _| {}, || {}).await.map_err(|e| format!("Update failed: {e}"))?;
+    app.restart()
 }
 
 /// Ask GitHub for the newest published release. Only runs when the user asks.
@@ -193,7 +219,7 @@ async fn update_check() -> Res<UpdateInfo> {
         let current = env!("CARGO_PKG_VERSION").to_string();
         match code.trim() {
             "200" => {}
-            "404" => return Ok(UpdateInfo { current, latest: String::new(), url: String::new(), newer: false }),
+            "404" => return Ok(UpdateInfo { current, latest: String::new(), url: String::new(), newer: false, installable: self_updating() }),
             "" | "000" => return Err("Could not reach api.github.com".into()),
             c => return Err(format!("GitHub answered {c}; try again later")),
         }
@@ -201,7 +227,7 @@ async fn update_check() -> Res<UpdateInfo> {
         let latest = j["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string();
         let url = j["html_url"].as_str().unwrap_or("").to_string();
         let newer = version_newer(&latest, &current);
-        Ok(UpdateInfo { current, latest, url, newer })
+        Ok(UpdateInfo { current, latest, url, newer, installable: self_updating() })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -820,6 +846,7 @@ fn report_open(s: State<AppState>, path: String) -> Res<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             cases_root, case_initial, cases_list, case_create, case_open, case_update, graph_get,
@@ -830,7 +857,7 @@ pub fn run() {
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
             export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove,
             visits_list, visit_add, visit_set, visit_delete, runs_done, leads_ignored, leads_ignore,
-            sources_all, report_summary, report_write, report_open
+            sources_all, report_summary, report_write, report_open, update_install
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

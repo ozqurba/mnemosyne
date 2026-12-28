@@ -30,6 +30,17 @@
       busy = false;
     }
   }
+  let installing = $state(false);
+  async function install() {
+    installing = true;
+    try {
+      await api.updateInstall(); // restarts on success
+    } catch (e) {
+      toast(errText(e), true);
+    } finally {
+      installing = false;
+    }
+  }
   const go = (url: string) => api.openUrl(url).catch((e) => toast(errText(e), true));
   onMount(async () => {
     info = await api.appInfo().catch(() => null);
@@ -45,7 +56,11 @@
     <div class="pop">
       <div><strong>Mnemosyne {info?.version ?? ""}</strong> <span class="muted">· {info?.os ?? ""}</span></div>
       <div class="muted small">Detective board. MIT licence. <button class="link" onclick={() => info && go(info.homepage)}>{info?.homepage}</button></div>
-      {#if upd?.newer}
+      {#if upd?.newer && upd.installable}
+        <p class="new">Version {upd.latest} is out. <button class="link" onclick={() => upd && go(upd.url)}>What is new</button></p>
+        <div class="row"><button class="primary" onclick={install} disabled={installing}>{installing ? "Downloading…" : "Install and restart"}</button></div>
+        <p class="muted small">The download is checked against Mnemosyne's signing key before it is installed.</p>
+      {:else if upd?.newer}
         <p class="new">Version {upd.latest} is out. <button class="link" onclick={() => upd && go(upd.url)}>Download it</button>
           {#if info?.os === "Linux"}, or run <span class="mono">./install.sh</span> again in a fresh copy of the source{/if}.</p>
       {:else if upd}

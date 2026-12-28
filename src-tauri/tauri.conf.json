@@ -68,6 +68,15 @@
     },
     "macOS": {
       "minimumSystemVersion": "10.15"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMxMTg4NEI0RUYwNUVBMUIKUldRYjZnWHZ0SVFZd1ltUUkxbWdhSmx1UUY2RGd0cTFYV1dqNEx6UXVSR1F6R2l0eXkrMXg1UlUK",
+      "endpoints": [
+        "https://github.com/ozqurba/mnemosyne/releases/latest/download/latest.json"
+      ]
     }
   }
 }

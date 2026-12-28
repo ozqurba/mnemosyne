@@ -77,7 +77,7 @@ export const batchUseful = (b: Batch) =>
   b.links.length > 0 || b.entities.some((e) => e.existing_id === null || Object.keys(e.attrs).length > 0);
 
 export type AppInfo = { version: string; os: string; homepage: string; capture: boolean };
-export type UpdateInfo = { current: string; latest: string; url: string; newer: boolean };
+export type UpdateInfo = { current: string; latest: string; url: string; newer: boolean; installable: boolean };
 
 /** A ready-made tool file that comes with the app. */
 export type LibTool = {
@@ -103,6 +103,8 @@ export type LibTool = {
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   updateCheck: () => invoke<UpdateInfo>("update_check"),
+  /** Downloads, checks the signature, installs and restarts. */
+  updateInstall: () => invoke<void>("update_install"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   casesRoot: () => invoke<string>("cases_root"),
   caseInitial: () => invoke<string | null>("case_initial"),

@@ -15,3 +15,20 @@ Permissions: `activeTab`, `scripting`, `nativeMessaging`, `storage`. No host per
 content scripts, no background script. The `key` in the Chromium manifest fixes its id
 (`opnnacfikehmgiodilhohkjlefhgkfjb`), which the host manifest allows; Firefox's id is
 `mnemosyne@ozqurba.github.io`.
+
+## Keeping it in Firefox (signing)
+
+Firefox removes an unsigned extension when it closes. Mozilla signs it for free, without
+listing it anywhere:
+
+1. `scripts/firefox-package.sh` makes `mnemosyne-firefox-<version>.zip`.
+2. On addons.mozilla.org, sign in, open the Developer Hub, press *Submit a New Add-on*, pick
+   **On your own** (not listed on the site) and upload the zip. It asks no questions about data:
+   the manifest says it collects none.
+3. Mozilla checks it automatically (usually minutes) and gives a signed `.xpi`. Open that file in
+   Firefox (or drag it onto a Firefox window) and confirm.
+4. In Mnemosyne, **Browser extension → Set up** for Firefox once, so Firefox can find the app.
+
+Each upload needs a new version number: after changing the extension, raise the version in
+both manifests and in `src-tauri/Cargo.toml` (a test checks they match), then sign again.
+Firefox 140 or newer (also Tor Browser and LibreWolf on 140).
