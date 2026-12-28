@@ -147,8 +147,8 @@ through a shell. `output` says how to read the result:
 Optional: `file = "*.json"` reads a file the tool writes into its run folder instead of what it
 prints; `link = "label"` names the link from the node to what was found (`""` for none).
 A new or changed file asks for your OK, showing the full command, before it runs.
-Ready-made files: [examples/tools](examples/tools) (nmap, subfinder, crt.sh, traceroute, a
-Python script).
+Ready-made files: [examples/tools](examples/tools) (nmap, subfinder, crt.sh, traceroute,
+IP location, a Python script).
 
 ### Sending data from outside: `imports/` and `mnemo push`
 
@@ -188,6 +188,20 @@ photos that only touch them, from every file. The folder's `README.txt` says whe
 Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and written to the case's
 `MANIFEST.csv` with its UTC time. Removing a photo from the board never deletes the file.
 
+### Map
+
+**Map** in the graph toolbar (or `M`) shows nodes and photos that have a place on a world map.
+A node has a place when it has `lat` and `lon` fields (or one field such as `coordinates`
+holding `41.0082, 28.9784`), or when it is a Location node whose value is a pair like that.
+A photo has one when its file carries GPS data: drop the file on the board, since a picture
+pasted from the clipboard has none. Select a node and press **Place** to set its place by
+clicking the map (`Ctrl+Z` undoes). Links between placed nodes are drawn as dashed lines.
+
+The country outline comes with the app, so the map works with nothing leaving the computer.
+**Street map** loads tiles from openstreetmap.org, which then sees the area you look at; it is off
+every time the map opens. For IP addresses, the example tool `examples/tools/ip-location.toml`
+asks ipinfo.io and adds the fields (it sends the IP there).
+
 ### Web capture
 
 Select a URL, Domain or Host node and press **Capture page**. The page opens in its own private
@@ -209,7 +223,7 @@ Capture works on Linux for now.
 ```bash
 cd src-tauri && cargo test      # parsers, import, export, inbox, push
 npm run check                   # Svelte and TypeScript
-npm test                        # graph analysis and timeline
+npm test                        # graph analysis, timeline, map places
 ```
 
 `scripts/drive.sh` clicks and types in the real window for UI checks on Hyprland (needs
@@ -230,4 +244,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) `lat`/`lon` alanı olan düğümleri ve GPS bilgili fotoğrafları dünya haritasında gösterir; ülke sınırları uygulamanın içindedir, sokak haritası yalnızca kutusu işaretlenince openstreetmap.org'dan yüklenir.

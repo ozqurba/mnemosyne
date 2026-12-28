@@ -1,0 +1,8 @@
+# Where an IP address is, roughly, from ipinfo.io. The address is sent to ipinfo.io.
+# Copy ip-location.py next to this file. Adds lat, lon, city, country and org fields,
+# so the IP shows on the map (M).
+name = "IP location"
+takes = ["IP"]
+command = ["python3", "~/.config/mnemosyne/tools/ip-location.py", "{value}"]
+output = "json"
+about = "City-level location of an IP from ipinfo.io (sends the IP there)"

@@ -14,6 +14,8 @@ export type Sel = { kind: "entity" | "link" | "card"; id: number };
 
 export const app = $state({
   caseInfo: null as CaseInfo | null,
+  /** Centre of the window: the link graph or the map. */
+  view: "graph" as "graph" | "map",
   /** A web page open in the capture window. */
   capture: null as { entity: number; url: string; state: "loading" | "loaded" | "saving" } | null,
   /** What the graph shows (nothing is deleted by a filter). */

@@ -307,8 +307,17 @@ pub fn read_output(t: &ToolFile, kind: &str, value: &str, text: &str, detail: &s
         "json" => {
             let j = crate::inbox::from_push_json(text.trim(), &t.name, detail)?;
             for e in j.entities {
-                if !b.entities.iter().any(|x| x.key == e.key) {
-                    b.entities.push(e);
+                // The node the tool ran on comes back with new fields: keep them.
+                match b.entities.iter_mut().find(|x| x.key == e.key) {
+                    Some(x) => {
+                        for (k, v) in e.attrs {
+                            x.attrs.entry(k).or_insert(v);
+                        }
+                        if x.label.is_empty() {
+                            x.label = e.label;
+                        }
+                    }
+                    None => b.entities.push(e),
                 }
             }
             b.links.extend(j.links);
@@ -420,6 +429,7 @@ mod tests {
             ("crtsh", include_str!("../../examples/tools/crtsh.toml")),
             ("traceroute", include_str!("../../examples/tools/traceroute.toml")),
             ("my-lookup", include_str!("../../examples/tools/my-lookup.toml")),
+            ("ip-location", include_str!("../../examples/tools/ip-location.toml")),
         ] {
             parse_file(t).unwrap_or_else(|e| panic!("{n}: {e}"));
         }
@@ -456,6 +466,15 @@ mod tests {
         assert_eq!(kinds(&b), vec!["Domain|example.org", "Host|www.example.org", "Host|mail.example.org"]);
         assert_eq!(b.entities[1].attrs.get("source").map(|s| s.as_str()), Some("crtsh"));
         assert_eq!(b.links.len(), 2);
+    }
+
+    #[test]
+    fn json_adds_fields_to_the_input() {
+        let t = parse_file("name='loc'\ntakes=['IP']\ncommand=['loc','{value}']\noutput='json'").unwrap();
+        let out = r#"{"nodes":[{"type":"IP","value":"192.0.2.1","attrs":{"lat":"52.37","lon":"4.89"}}],"links":[]}"#;
+        let b = read_output(&t, "IP", "192.0.2.1", out, "").unwrap();
+        assert_eq!(b.entities.len(), 1);
+        assert_eq!(b.entities[0].attrs.get("lat").map(String::as_str), Some("52.37"));
     }
 
     #[test]

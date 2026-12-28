@@ -388,6 +388,8 @@
     const t = ev.target as HTMLElement;
     if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === "m") { app.view = app.view === "map" ? "graph" : "map"; return; }
+    if (app.view === "map") return;
     if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); deleteSelected(); }
     else if (ev.key === "a") { ev.preventDefault(); openForm(); }
     else if (ev.key === "l") linkSelected();
@@ -573,6 +575,7 @@
     <button onclick={() => undoRedo()} disabled={!app.undo.undo} title={app.undo.undo ? `Undo: ${app.undo.undo} (Ctrl+Z)` : "Nothing to undo"}>Undo</button>
     <button onclick={() => undoRedo(true)} disabled={!app.undo.redo} title={app.undo.redo ? `Redo: ${app.undo.redo} (Ctrl+Shift+Z)` : "Nothing to redo"}>Redo</button>
     <span class="sep"></span>
+    <button onclick={() => (app.view = "map")} title="Nodes and photos with a place, on a map (M)">Map</button>
     <select bind:value={layoutName} style="width:auto">
       <option value="cose">Force</option>
       <option value="breadthfirst">Tree</option>

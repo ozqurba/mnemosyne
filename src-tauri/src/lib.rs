@@ -7,6 +7,7 @@ mod inbox;
 mod custom;
 mod undo;
 mod capture;
+mod geo;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -132,6 +133,24 @@ fn case_update(s: State<AppState>, title: String, question: String) -> Res<CaseI
 #[tauri::command]
 fn graph_get(s: State<AppState>) -> Res<Graph> {
     with_case(&s, |c| c.graph())
+}
+
+#[derive(serde::Serialize)]
+struct PhotoPlace {
+    card: i64,
+    lat: f64,
+    lon: f64,
+}
+
+/// Photos whose EXIF data says where they were taken.
+#[tauri::command]
+fn photos_gps(s: State<AppState>) -> Res<Vec<PhotoPlace>> {
+    let cards = with_case(&s, |c| c.graph())?.cards;
+    Ok(cards
+        .into_iter()
+        .filter(|c| c.kind == "photo" && !c.path.is_empty())
+        .filter_map(|c| geo::photo_gps_cached(&c.sha256, &c.path).map(|(lat, lon)| PhotoPlace { card: c.id, lat, lon }))
+        .collect())
 }
 
 #[tauri::command]
@@ -557,7 +576,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

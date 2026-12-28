@@ -429,7 +429,7 @@
     <h3>Keys</h3>
     <div class="keys">
       <kbd>A</kbd> add node · <kbd>L</kbd> link two selected · <kbd>Del</kbd> delete<br />
-      <kbd>F</kbd> fit · <kbd>N</kbd> new note · <kbd>Ctrl</kbd>+<kbd>V</kbd> paste photo or text<br />
+      <kbd>F</kbd> fit · <kbd>M</kbd> map · <kbd>N</kbd> new note · <kbd>Ctrl</kbd>+<kbd>V</kbd> paste photo or text<br />
       Shift+click or Shift+drag to select many. Drag a photo or note onto a node to link it.
     </div>
   {/if}
