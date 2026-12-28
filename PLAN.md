@@ -133,7 +133,7 @@ Each milestone ends with something I can open and use.
 | M9 | Analysis | Shortest path between two nodes, most connected nodes, groups (clusters), filter by type, confidence and date | done |
 | M10 | Web capture | From a URL node: screenshot, HTML, time, SHA-256 and an archive.org link saved as evidence | done (Linux) |
 | M11 | Timeline | Dated links, evidence and fields in time order; click to jump to the node | done |
-| M12 | Map | Nodes with coordinates (photo EXIF, IP geolocation, Location nodes) on a map; tiles only when asked (OPSEC) | done |
+| M12 | Map | Nodes with coordinates (photo EXIF, IP geolocation, Location nodes) on a map; tiles only when asked (OPSEC) | done; offline town names and matching, address search |
 | M13 | Everywhere | Windows and macOS packages from the release workflow; in-app updates | done (unsigned packages; update check links to the release) |
 | M14 | Tool library | More ready tool files (theHarvester, httpx, amass, exiftool…) and a page to add them from the app | next |
 

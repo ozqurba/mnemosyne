@@ -9,7 +9,6 @@
   import Dock from "./lib/Dock.svelte";
   import ImportPreview from "./lib/ImportPreview.svelte";
   import CaptureBar from "./lib/CaptureBar.svelte";
-  import MapView from "./lib/MapView.svelte";
   import About from "./lib/About.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { batchUseful, type RunDone, type Batch } from "./lib/api";
@@ -237,7 +236,7 @@
       <section class="panel"><LeftPanel /></section>
       <div class="split" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag("left", e)}></div>
       <section class="center">
-        <div class="graph"><Graph />{#if app.view === "map"}<MapView />{/if}<CaptureBar /></div>
+        <div class="graph"><Graph />{#if app.view === "map"}{#await import("./lib/MapView.svelte") then m}<m.default />{/await}{/if}<CaptureBar /></div>
         <Dock />
       </section>
       <div class="split" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag("right", e)}></div>

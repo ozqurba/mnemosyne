@@ -30,3 +30,24 @@ test("rings across the 180° line", () => {
   const pole = [[-180, -85], [0, -70], [180, -85], [-180, -85]];
   assert.deepEqual(unwrapRing(pole), pole);
 });
+
+import { readFileSync } from "node:fs";
+import { buildGazetteer } from "../src/lib/geocode.ts";
+import { findPlace } from "../src/lib/geo.ts";
+
+test("places from names", () => {
+  const gz = buildGazetteer(
+    readFileSync(new URL("../src/data/places.tsv", import.meta.url), "utf8"),
+    readFileSync(new URL("../src/data/countries.tsv", import.meta.url), "utf8"),
+  );
+  gz.middles.set("840", [39.8, -98.6]);
+  const m = findPlace(ent("Location", "MALATYA"), gz)!;
+  assert.equal(m.approx, "Malatya, TR");
+  assert.ok(Math.abs(m.lat - 38.35) < 0.1);
+  assert.match(findPlace(ent("Person", "Ada", { address: "Moda Cd. 5, Kadıköy, İstanbul" }), gz)!.approx!, /^Kadıköy, Istanbul/);
+  assert.match(findPlace(ent("IP", "192.0.2.1", { city: "San Francisco", region: "California", country: "US" }), gz)!.approx!, /^San Francisco, California, US/);
+  // A country alone only when asked; exact fields always win.
+  assert.equal(findPlace(ent("IP", "192.0.2.1", { country: "US" }), gz), null);
+  assert.equal(findPlace(ent("IP", "192.0.2.1", { country: "US" }), gz, { countries: true })!.level, "country");
+  assert.equal(findPlace(ent("IP", "192.0.2.1", { lat: "1.5", lon: "2.5", city: "Paris" }), gz)!.approx, undefined);
+});

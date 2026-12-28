@@ -204,17 +204,31 @@ Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and writt
 
 ### Map
 
-**Map** in the graph toolbar (or `M`) shows nodes and photos that have a place on a world map.
-A node has a place when it has `lat` and `lon` fields (or one field such as `coordinates`
-holding `41.0082, 28.9784`), or when it is a Location node whose value is a pair like that.
-A photo has one when its file carries GPS data: drop the file on the board, since a picture
-pasted from the clipboard has none. Select a node and press **Place** to set its place by
-clicking the map (`Ctrl+Z` undoes). Links between placed nodes are drawn as dashed lines.
+**Map** in the graph toolbar (or `M`) shows nodes and photos on a world map with coastlines,
+borders, and country and town names that come with the app, so it works with nothing leaving
+the computer. A node gets a place from, best first:
 
-The country outline comes with the app, so the map works with nothing leaving the computer.
-**Street map** loads tiles from openstreetmap.org, which then sees the area you look at; it is off
-every time the map opens. For IP addresses, the example tool `examples/tools/ip-location.toml`
-asks ipinfo.io and adds the fields (it sends the IP there).
+- `lat` and `lon` fields, or one field such as `coordinates` holding `41.0082, 28.9784`;
+- a name: a Location node such as *Malatya* or *Kadıköy, İstanbul*, an `address` field, or a
+  `city` field (with `region` and `country` if present). Names are matched against a built-in list
+  of about 120 000 towns (every town of 5000+ people; for Turkey every district and village too).
+  These show with a dashed ring and *≈ the town matched*, since a town is not an exact spot;
+- with **Country guesses** ticked, a `country` field alone (as whois gives for an IP).
+
+Photos with GPS data in the file show as thumbnails: drop the file on the board, since a
+picture pasted from the clipboard has none.
+
+The search box finds towns as you type, offline. **Search online** sends the text to
+OpenStreetMap (nominatim.openstreetmap.org) to find a street or building. Pick a result, then
+**Put <node> here** or **Add as Location node**; the source is written in a `location source`
+field. **Place** sets a selected node by clicking the map. `Ctrl+Z` undoes either.
+
+**Street map** shows OpenStreetMap's map instead of the built-in one; openstreetmap.org then sees
+the area you look at. Mnemosyne remembers the choice. For IP addresses, the example tool
+`examples/tools/ip-location.toml` asks ipinfo.io and adds the fields (it sends the IP there).
+
+Town names: [GeoNames](https://www.geonames.org) (CC BY 4.0), rebuilt with
+`scripts/make-places.py`. Borders: Natural Earth (public domain).
 
 ### Web capture
 
@@ -258,4 +272,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) `lat`/`lon` alanı olan düğümleri ve GPS bilgili fotoğrafları dünya haritasında gösterir; ülke sınırları uygulamanın içindedir, sokak haritası yalnızca kutusu işaretlenince openstreetmap.org'dan yüklenir. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.

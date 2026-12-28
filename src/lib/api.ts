@@ -85,6 +85,7 @@ export const api = {
   caseUpdate: (title: string, question: string) => invoke<CaseInfo>("case_update", { title, question }),
   graph: () => invoke<Graph>("graph_get"),
   /** Photos with GPS data in their EXIF tags. */
+  placesOnline: (q: string) => invoke<{ label: string; lat: number; lon: number; kind: string }[]>("places_online", { q }),
   photosGps: () => invoke<{ card: number; lat: number; lon: number }[]>("photos_gps"),
   entityUpsert: (entity: EntityInput) => invoke<Entity>("entity_upsert", { entity }),
   entityDelete: (id: number) => invoke<void>("entity_delete", { id }),

@@ -25,6 +25,53 @@ pub fn photo_gps(path: &str) -> Option<(f64, f64)> {
     ok.then_some((lat, lon))
 }
 
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct OnlinePlace {
+    pub label: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// "house", "road", "city"… as OpenStreetMap calls it.
+    pub kind: String,
+}
+
+/// Search OpenStreetMap's Nominatim for an address. Sends `q` there; used only on request.
+pub fn search_online(q: &str) -> Result<Vec<OnlinePlace>, String> {
+    let q = q.trim();
+    if q.is_empty() || q.len() > 300 {
+        return Err("Type an address first".into());
+    }
+    let curl = crate::platform::which("curl").ok_or("curl is needed to search online")?;
+    let ua = format!("Mnemosyne/{} (+{})", env!("CARGO_PKG_VERSION"), env!("CARGO_PKG_REPOSITORY"));
+    let out = std::process::Command::new(curl)
+        .args(["-s", "--max-time", "20", "-G", "-A", &ua, "--data-urlencode", &format!("q={q}")])
+        .args(["--data-urlencode", "format=jsonv2", "--data-urlencode", "limit=6", "--data-urlencode", "accept-language=en"])
+        .arg("https://nominatim.openstreetmap.org/search")
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.stdout.is_empty() {
+        return Err("Could not reach nominatim.openstreetmap.org".into());
+    }
+    parse_nominatim(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_nominatim(text: &str) -> Result<Vec<OnlinePlace>, String> {
+    let j: serde_json::Value = serde_json::from_str(text).map_err(|_| "OpenStreetMap sent an answer Mnemosyne cannot read; try again in a minute".to_string())?;
+    let arr = j.as_array().ok_or("OpenStreetMap sent no list")?;
+    Ok(arr
+        .iter()
+        .filter_map(|r| {
+            let lat = r["lat"].as_str()?.parse().ok()?;
+            let lon = r["lon"].as_str()?.parse().ok()?;
+            Some(OnlinePlace {
+                label: r["display_name"].as_str().unwrap_or("").to_string(),
+                lat,
+                lon,
+                kind: r["addresstype"].as_str().or(r["category"].as_str()).or(r["type"].as_str()).unwrap_or("").to_string(),
+            })
+        })
+        .collect())
+}
+
 static CACHE: Mutex<Option<HashMap<String, Option<(f64, f64)>>>> = Mutex::new(None);
 
 /// `photo_gps`, remembered by file hash: photos never change once saved.
@@ -42,6 +89,15 @@ pub fn photo_gps_cached(sha: &str, path: &str) -> Option<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_nominatim() {
+        let t = r#"[{"lat":"40.9876","lon":"29.0283","display_name":"Moda Caddesi, Kadıköy, İstanbul, Türkiye","addresstype":"road"}]"#;
+        let v = parse_nominatim(t).unwrap();
+        assert_eq!(v[0].kind, "road");
+        assert!((v[0].lat - 40.9876).abs() < 1e-9);
+        assert!(parse_nominatim("<html>").is_err());
+    }
 
     #[test]
     fn reads_gps() {
