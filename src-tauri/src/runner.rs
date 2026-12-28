@@ -66,16 +66,8 @@ pub struct RunStarted {
     pub dir: String,
 }
 
-/// PATH with ~/.local/bin added: apps started from a desktop menu often lack it.
-fn path_env() -> String {
-    let mut p = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
-    if let Some(h) = dirs::home_dir() {
-        let lb = h.join(".local/bin").to_string_lossy().to_string();
-        if !p.split(':').any(|x| x == lb) {
-            p = format!("{lb}:{p}");
-        }
-    }
-    p
+fn path_env() -> std::ffi::OsString {
+    crate::platform::path_env()
 }
 
 fn shell_quote(s: &str) -> String {
@@ -93,7 +85,7 @@ impl Procs {
         let pair = native_pty_system()
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| e.to_string())?;
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into());
+        let shell = crate::platform::shell();
         let mut cmd = CommandBuilder::new(&shell);
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");

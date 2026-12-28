@@ -12,7 +12,12 @@
   },
   "app": {
     "windows": [
-      { "title": "Mnemosyne", "width": 1400, "height": 860, "dragDropEnabled": false }
+      {
+        "title": "Mnemosyne",
+        "width": 1400,
+        "height": 860,
+        "dragDropEnabled": false
+      }
     ],
     "security": {
       "csp": {
@@ -27,22 +32,42 @@
         "form-action": "'none'"
       },
       "devCsp": null,
-      "dangerousDisableAssetCspModification": ["style-src"],
-      "assetProtocol": { "enable": true, "scope": [] }
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ],
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "appimage"],
+    "targets": "all",
     "category": "Utility",
     "shortDescription": "Detective board: link graph, screenshots and notes",
     "longDescription": "A desktop detective board for OSINT investigations: a link graph in the middle, screenshots and notes on the right, case info and tool runs on the left, a terminal at the bottom.",
     "license": "MIT",
     "homepage": "https://github.com/ozqurba/mnemosyne",
-    "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "linux": {
-      "deb": { "depends": [] },
-      "rpm": { "depends": [] }
+      "deb": {
+        "depends": []
+      },
+      "rpm": {
+        "depends": []
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
     }
   }
 }

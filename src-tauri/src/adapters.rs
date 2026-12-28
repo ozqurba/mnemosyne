@@ -37,19 +37,7 @@ pub struct Plan {
 }
 
 pub fn which(program: &str) -> Option<PathBuf> {
-    if program.contains('/') {
-        let p = PathBuf::from(program);
-        return p.exists().then_some(p);
-    }
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    // Apps started from a desktop menu often miss ~/.local/bin in PATH. Put it first,
-    // as runner::path_env does: a pipx install there must win over an older /usr/bin one.
-    if let Some(lb) = dirs::home_dir().map(|h| h.join(".local/bin")) {
-        if !dirs.contains(&lb) {
-            dirs.insert(0, lb);
-        }
-    }
-    dirs.into_iter().map(|d| d.join(program)).find(|p| p.is_file())
+    crate::platform::which(program)
 }
 
 pub fn tools() -> Vec<ToolInfo> {

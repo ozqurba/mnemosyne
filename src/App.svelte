@@ -10,6 +10,7 @@
   import ImportPreview from "./lib/ImportPreview.svelte";
   import CaptureBar from "./lib/CaptureBar.svelte";
   import MapView from "./lib/MapView.svelte";
+  import About from "./lib/About.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { batchUseful, type RunDone, type Batch } from "./lib/api";
 
@@ -196,7 +197,7 @@
 
 <div class="shell">
   <header>
-    <strong class="brand">Mnemosyne</strong>
+    <About />
     {#if app.caseInfo}
       <button class="ghost case" onclick={() => { showCases = !showCases; loadCases(); }}>
         {app.caseInfo.title} ▾

@@ -70,7 +70,13 @@ export type RunDone = {
 export const batchUseful = (b: Batch) =>
   b.links.length > 0 || b.entities.some((e) => e.existing_id === null || Object.keys(e.attrs).length > 0);
 
+export type AppInfo = { version: string; os: string; homepage: string; capture: boolean };
+export type UpdateInfo = { current: string; latest: string; url: string; newer: boolean };
+
 export const api = {
+  appInfo: () => invoke<AppInfo>("app_info"),
+  updateCheck: () => invoke<UpdateInfo>("update_check"),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   casesRoot: () => invoke<string>("cases_root"),
   caseInitial: () => invoke<string | null>("case_initial"),
   casesList: () => invoke<CaseInfo[]>("cases_list"),

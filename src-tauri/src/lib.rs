@@ -8,6 +8,7 @@ mod custom;
 mod undo;
 mod capture;
 mod geo;
+mod platform;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -128,6 +129,76 @@ fn case_update(s: State<AppState>, title: String, question: String) -> Res<CaseI
         c.set_meta("question", &question)?;
         c.info()
     })
+}
+
+#[derive(serde::Serialize)]
+struct AppInfo {
+    version: &'static str,
+    os: &'static str,
+    homepage: &'static str,
+    capture: bool,
+}
+
+#[tauri::command]
+fn app_info() -> AppInfo {
+    AppInfo { version: env!("CARGO_PKG_VERSION"), os: platform::os_name(), homepage: env!("CARGO_PKG_REPOSITORY"), capture: cfg!(target_os = "linux") }
+}
+
+/// Open the project's pages (releases, README) in the browser. Nothing else.
+#[tauri::command]
+fn open_url(url: String) -> Res<()> {
+    let home = env!("CARGO_PKG_REPOSITORY");
+    if !(url == home || url.starts_with(&format!("{home}/"))) {
+        return Err("Only the project's own pages open from here".into());
+    }
+    platform::open_url(&url)
+}
+
+#[derive(serde::Serialize)]
+struct UpdateInfo {
+    current: String,
+    latest: String,
+    url: String,
+    newer: bool,
+}
+
+/// Ask GitHub for the newest published release. Only runs when the user asks.
+#[tauri::command]
+async fn update_check() -> Res<UpdateInfo> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let api = "https://api.github.com/repos/ozqurba/mnemosyne/releases/latest";
+        let curl = platform::which("curl").ok_or("curl is needed to check for updates")?;
+        let out = std::process::Command::new(curl)
+            .args(["-s", "--max-time", "20", "-w", "\n%{http_code}", "-H", "Accept: application/vnd.github+json", "-A", "mnemosyne-update-check", api])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let (body, code) = text.rsplit_once('\n').unwrap_or((&text, ""));
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        match code.trim() {
+            "200" => {}
+            "404" => return Ok(UpdateInfo { current, latest: String::new(), url: String::new(), newer: false }),
+            "" | "000" => return Err("Could not reach api.github.com".into()),
+            c => return Err(format!("GitHub answered {c}; try again later")),
+        }
+        let j: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+        let latest = j["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string();
+        let url = j["html_url"].as_str().unwrap_or("").to_string();
+        let newer = version_newer(&latest, &current);
+        Ok(UpdateInfo { current, latest, url, newer })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// "0.10.0" is newer than "0.9.3"; anything after a "-" (pre-release) is ignored.
+fn version_newer(a: &str, b: &str) -> bool {
+    let p = |v: &str| v.split('-').next().unwrap_or("").split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (mut x, mut y) = (p(a), p(b));
+    let n = x.len().max(y.len());
+    x.resize(n, 0);
+    y.resize(n, 0);
+    x > y
 }
 
 #[tauri::command]
@@ -510,7 +581,7 @@ fn tools_folder() -> Res<String> {
     if !readme.exists() {
         std::fs::write(&readme, custom::README).map_err(|e| e.to_string())?;
     }
-    std::process::Command::new("xdg-open").arg(&d).spawn().map_err(|e| format!("Could not open {}: {e}", d.display()))?;
+    platform::open_folder(&d)?;
     Ok(d.to_string_lossy().to_string())
 }
 
@@ -523,14 +594,7 @@ fn open_folder(s: State<AppState>, path: String) -> Res<()> {
         if !canon.starts_with(c.dir.canonicalize().map_err(|e| e.to_string())?) || !canon.is_dir() {
             return Err("Only folders of the open case".into());
         }
-        std::process::Command::new("xdg-open")
-            .arg(&canon)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("Could not open the file manager: {e}"))
+        platform::open_folder(&canon)
     })
 }
 
@@ -576,7 +640,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {
@@ -585,4 +649,16 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Mnemosyne");
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn newer() {
+        assert!(super::version_newer("0.10.0", "0.9.3"));
+        assert!(super::version_newer("1.0", "0.99.99"));
+        assert!(!super::version_newer("0.1.0", "0.1.0"));
+        assert!(!super::version_newer("0.1.0-rc1", "0.1.0"));
+        assert!(!super::version_newer("", "0.1.0"));
+    }
 }

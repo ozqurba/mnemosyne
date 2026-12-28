@@ -12,10 +12,21 @@ you are.
 
 ## Install
 
-**Packages:** take the `.deb`, `.rpm` or `.AppImage` from
-[Releases](https://github.com/ozqurba/mnemosyne/releases). Packages install `mnemosyne` only;
-for the short `mnemo push` command, add `ln -s "$(command -v mnemosyne)" ~/.local/bin/mnemo`
-(or use `mnemosyne push`, which is the same).
+**Packages:** take one from [Releases](https://github.com/ozqurba/mnemosyne/releases).
+
+| System | File | Note |
+|---|---|---|
+| Linux | `.deb`, `.rpm` or `.AppImage` | |
+| Windows 10/11 | `.msi` or `-setup.exe` | Not signed: SmartScreen asks once, *More info* → *Run anyway* |
+| macOS 10.15+ | `.dmg` (Intel and Apple silicon) | Not signed: right-click the app → *Open* the first time |
+
+Packages install `mnemosyne` only; for the short `mnemo push` command on Linux, add
+`ln -s "$(command -v mnemosyne)" ~/.local/bin/mnemo` (or use `mnemosyne push`, which is the same).
+Web capture works on Linux only for now; everything else works on all three.
+
+**Updates:** click **Mnemosyne** at the top left, then **Check for updates**. It asks
+api.github.com for the newest release and links to it; nothing is checked unless you press the
+button or tick *Check when Mnemosyne starts*.
 
 **From source:**
 
@@ -46,12 +57,15 @@ npm run tauri dev
 
 | Variable / flag | What it does |
 |---|---|
-| `MNEMOSYNE_ROOT` | Folder for cases. Else the path written in `~/.config/mnemosyne/root`, else `~/Mnemosyne` |
+| `MNEMOSYNE_ROOT` | Folder for cases. Else the path written in `<config>/mnemosyne/root`, else `~/Mnemosyne` |
+
+`<config>` is `~/.config` on Linux, `~/Library/Application Support` on macOS and
+`%APPDATA%` on Windows; your own tools live in `<config>/mnemosyne/tools/`.
 | `--case <slug>` or `MNEMOSYNE_CASE` | Open this case at start |
 
 ## Desktops
 
-Runs on Wayland (Hyprland, Sway, GNOME, KDE) and X11. At start it sets safe WebKitGTK
+On Linux it runs on Wayland (Hyprland, Sway, GNOME, KDE) and X11. At start it sets safe WebKitGTK
 defaults (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, `GDK_BACKEND=wayland,x11`, and NVIDIA fixes);
 anything you set yourself wins. The window has no minimum size, so tiling layouts work.
 
@@ -244,4 +258,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) `lat`/`lon` alanı olan düğümleri ve GPS bilgili fotoğrafları dünya haritasında gösterir; ülke sınırları uygulamanın içindedir, sokak haritası yalnızca kutusu işaretlenince openstreetmap.org'dan yüklenir.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) `lat`/`lon` alanı olan düğümleri ve GPS bilgili fotoğrafları dünya haritasında gösterir; ülke sınırları uygulamanın içindedir, sokak haritası yalnızca kutusu işaretlenince openstreetmap.org'dan yüklenir. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.

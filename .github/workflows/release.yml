@@ -1,7 +1,8 @@
 name: Release
 
-# Push a tag like v0.1.0: this builds .deb, .rpm and .AppImage and puts them in a draft
-# release. Check the draft on GitHub, then publish it.
+# Push a tag like v0.2.0: this builds packages for Linux (.deb, .rpm, .AppImage),
+# Windows (.msi, setup .exe) and macOS (.dmg, Intel and Apple silicon in one) and puts
+# them in a draft release. Check the draft on GitHub, then publish it.
 on:
   push:
     tags: ["v*"]
@@ -11,11 +12,22 @@ permissions:
   contents: write
 
 jobs:
-  linux:
-    runs-on: ubuntu-22.04
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            args: ""
+          - os: windows-latest
+            args: ""
+          - os: macos-latest
+            args: "--target universal-apple-darwin"
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
@@ -24,6 +36,8 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
@@ -34,5 +48,10 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Mnemosyne ${{ github.ref_name }}
-          releaseBody: Linux packages. See the README for what each tool needs.
+          releaseBody: |
+            Linux: .deb, .rpm or .AppImage. Windows: the .msi or the setup .exe. macOS: the .dmg.
+            The Windows and macOS packages are not signed: Windows SmartScreen asks once
+            ("More info", then "Run anyway"); on macOS right-click the app, then Open.
+            Web capture works on Linux only for now. See the README for what each tool needs.
           releaseDraft: true
+          args: ${{ matrix.args }}

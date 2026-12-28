@@ -1,0 +1,70 @@
+<script lang="ts">
+  // Version, and a check for a newer release on GitHub. Nothing is sent unless asked:
+  // the check runs on the button, or at start only if the box is ticked.
+  import { onMount } from "svelte";
+  import { api, errText, type AppInfo, type UpdateInfo } from "./api";
+  import { toast } from "./state.svelte";
+
+  let open = $state(false);
+  let info = $state<AppInfo | null>(null);
+  let upd = $state<UpdateInfo | null>(null);
+  let busy = $state(false);
+  let atStart = $state(localStorage.getItem("update-at-start") === "1");
+  $effect(() => localStorage.setItem("update-at-start", atStart ? "1" : "0"));
+
+  async function check(quiet = false) {
+    busy = true;
+    try {
+      upd = await api.updateCheck();
+      if (upd.newer) toast(`Mnemosyne ${upd.latest} is out (you have ${upd.current}). Click the name at the top left.`);
+      else if (!quiet) toast(upd.latest ? `Up to date (${upd.current})` : "No release published yet");
+    } catch (e) {
+      if (!quiet) toast(errText(e), true);
+    } finally {
+      busy = false;
+    }
+  }
+  const go = (url: string) => api.openUrl(url).catch((e) => toast(errText(e), true));
+  onMount(async () => {
+    info = await api.appInfo().catch(() => null);
+    if (atStart) check(true);
+  });
+</script>
+
+<span class="about">
+  <button class="ghost brand" onclick={() => (open = !open)} title="Version and updates">
+    Mnemosyne{#if upd?.newer}<span class="dot" title="A newer version is out"></span>{/if}
+  </button>
+  {#if open}
+    <div class="pop">
+      <div><strong>Mnemosyne {info?.version ?? ""}</strong> <span class="muted">· {info?.os ?? ""}</span></div>
+      <div class="muted small">Detective board. MIT licence. <button class="link" onclick={() => info && go(info.homepage)}>{info?.homepage}</button></div>
+      {#if upd?.newer}
+        <p class="new">Version {upd.latest} is out. <button class="link" onclick={() => upd && go(upd.url)}>Download it</button>
+          {#if info?.os === "Linux"}, or run <span class="mono">./install.sh</span> again in a fresh copy of the source{/if}.</p>
+      {:else if upd}
+        <p class="muted small">{upd.latest ? `Up to date: ${upd.latest} is the newest release.` : "No release published yet."}</p>
+      {/if}
+      <div class="row">
+        <button onclick={() => check()} disabled={busy}>{busy ? "Checking…" : "Check for updates"}</button>
+      </div>
+      <label class="small"><input type="checkbox" bind:checked={atStart} /> Check when Mnemosyne starts</label>
+      <p class="muted small">The check asks api.github.com for the newest release; GitHub sees your IP. It never runs unless you press the button or tick the box.</p>
+    </div>
+  {/if}
+</span>
+
+<style>
+  .about { position: relative; }
+  .brand { font-weight: 700; letter-spacing: 0.02em; padding: 2px 6px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #d23030; margin-left: 5px; vertical-align: top; }
+  /* fixed: the header clips anything that overflows it */
+  .pop { white-space: normal; position: fixed; z-index: 60; top: 38px; left: 8px; width: 340px; background: #fff; border: 1px solid var(--line-strong); border-radius: 6px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); display: flex; flex-direction: column; gap: 6px; }
+  .small { font-size: 12px; }
+  .new { margin: 0; color: #1e5fd2; }
+  p { margin: 0; }
+  label { display: flex; gap: 6px; align-items: center; }
+  label input { width: auto; }
+  .row { display: flex; gap: 6px; }
+  .link { border: 0; background: none; padding: 0; color: #1e5fd2; text-decoration: underline; cursor: pointer; font: inherit; }
+</style>
