@@ -13,6 +13,8 @@ export type Sel = { kind: "entity" | "link" | "card"; id: number };
 
 export const app = $state({
   caseInfo: null as CaseInfo | null,
+  /** What Ctrl+Z and Ctrl+Shift+Z would do now. */
+  undo: { undo: null, redo: null } as { undo: string | null; redo: string | null },
   graph: { entities: [], links: [], cards: [] } as Graph,
   /** In the order the user selected them (matters for "Link A → B"). */
   selection: [] as Sel[],
@@ -52,6 +54,7 @@ export async function reload() {
   if (!app.caseInfo) return;
   try {
     app.graph = await api.graph();
+    app.undo = await api.undoState();
     const alive = (s: Sel) =>
       s.kind === "entity" ? app.graph.entities.some((e) => e.id === s.id)
       : s.kind === "link" ? app.graph.links.some((l) => l.id === s.id)
@@ -63,6 +66,20 @@ export async function reload() {
 }
 
 /** Run an action, show its error as a toast, reload the graph after. */
+/** Ctrl+Z (or with `redo`, Ctrl+Shift+Z). */
+export async function undoRedo(redo = false) {
+  if (!app.caseInfo) return;
+  try {
+    const label = await api.undo(redo);
+    await reload();
+    if (label) toast(`${redo ? "Redone" : "Undone"}: ${label}`);
+    else toast(redo ? "Nothing to redo" : "Nothing to undo");
+  } catch (e) {
+    toast(errText(e), true);
+    await reload();
+  }
+}
+
 export async function act<T>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> {
   try {
     const r = await fn();

@@ -85,7 +85,12 @@ export const api = {
   linkDelete: (id: number) => invoke<void>("link_delete", { id }),
   sources: (entityId: number | null, linkId: number | null) =>
     invoke<Source[]>("sources_get", { entityId, linkId }),
-  savePositions: (positions: Position[]) => invoke<void>("positions_save", { positions }),
+  /** `track`: the user moved them, so Ctrl+Z puts them back. */
+  savePositions: (positions: Position[], track = false) => invoke<void>("positions_save", { positions, track }),
+  undo: (redo: boolean) => invoke<string | null>("undo", { redo }),
+  undoState: () => invoke<{ undo: string | null; redo: string | null }>("undo_state"),
+  groupBegin: (label: string) => invoke<void>("group_begin", { label }),
+  groupEnd: () => invoke<void>("group_end"),
   noteAdd: (text: string) => invoke<Card>("note_add", { text }),
   photoAdd: (bytes: Uint8Array, ext: string, how: string, sourceUrl = "") =>
     invoke<Card>("photo_add", bytes, {

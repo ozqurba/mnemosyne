@@ -90,7 +90,7 @@ pub struct Entity {
     pub created_utc: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct EntityInput {
     pub id: Option<i64>,
     #[serde(rename = "type")]
@@ -121,7 +121,7 @@ pub struct Link {
     pub created_utc: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct LinkInput {
     pub id: Option<i64>,
     pub src: i64,
@@ -188,6 +188,8 @@ pub struct Case {
     pub dir: PathBuf,
     pub slug: String,
     pub conn: Connection,
+    /// While set, actions join the open undo step (several deletes undo as one).
+    pub group: std::cell::Cell<bool>,
 }
 
 pub fn slugify(name: &str) -> String {
@@ -282,7 +284,9 @@ impl Case {
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
-        Ok(Case { dir: dir.to_path_buf(), slug, conn })
+        let case = Case { dir: dir.to_path_buf(), slug, conn, group: Default::default() };
+        case.install_undo()?;
+        Ok(case)
     }
 
     fn meta(&self, key: &str) -> Res<String> {

@@ -72,6 +72,7 @@ hl.window_rule({ match = { class = "mnemosyne" }, opacity = "1 override" })
 | `F` | Fit graph |
 | `N` | New note |
 | `Ctrl+V` | Paste a screenshot (photo) or text (note) |
+| `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`) | Undo / redo: adding, editing, deleting, merging, moving, pinning, imports. History lasts until the case is closed |
 | Shift+click, Shift+drag | Select many; the left panel offers Merge |
 | `Ctrl+J` | Show or hide the terminal and tool runs |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy / paste in the terminal |

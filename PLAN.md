@@ -129,12 +129,15 @@ Each milestone ends with something I can open and use.
 | M5 | Adapters | SpiderFoot, Sherlock, Holehe, Maigret, dig/whois buttons; runs logged | done (Holehe, SpiderFoot: parsers tested, no full live run) |
 | M6 | Out | Export graph as PNG/SVG, tables as CSV, Constellation CSV; `mnemo push` | done ("Open folder" untested) |
 | M7 | Your tools | A `.toml` file per tool in `~/.config/mnemosyne/tools/`; text, regex lines, JSON and nmap XML outputs; OK before a new file runs | done |
-| M8 | Undo | Ctrl+Z / Ctrl+Shift+Z for every change to the board, imports included | next |
-| M9 | Everywhere | Windows and macOS packages from the same release workflow | |
-| M10 | Web capture | Save a page (screenshot, HTML, URL, time, SHA-256, archive.org link) as evidence from a URL node | |
-| M11 | Analysis | Shortest path between two nodes, most connected nodes, filter by type, confidence and date | |
-| M12 | Time and place | Timeline of dated links and evidence; map for nodes with coordinates | |
-| M13 | Big graphs | Groups that fold many nodes into one, faster drawing past a few thousand nodes | |
+| M8 | Undo | Ctrl+Z / Ctrl+Shift+Z for every change to the board, imports included | done (history ends when the case closes) |
+| M9 | Analysis | Shortest path between two nodes, most connected nodes, groups (clusters), filter by type, confidence and date | next |
+| M10 | Web capture | From a URL node: screenshot, HTML, time, SHA-256 and an archive.org link saved as evidence | |
+| M11 | Timeline | Dated links, evidence and fields in time order; click to jump to the node | |
+| M12 | Map | Nodes with coordinates (photo EXIF, IP geolocation, Location nodes) on a map; tiles only when asked (OPSEC) | |
+| M13 | Everywhere | Windows and macOS packages from the release workflow; in-app updates | |
+| M14 | Tool library | More ready tool files (theHarvester, httpx, amass, exiftool…) and a page to add them from the app | |
+
+Parked for later: working on one case with several people; very large graphs (WebGL drawing, folding).
 
 How M4 and M5 work now: every result (a tool run or text sent from the terminal) becomes a
 *batch* of candidate nodes and links. The review window shows it; nothing touches the graph

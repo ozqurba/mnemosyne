@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from "cytoscape";
   import { api, fileUrl, typeColor, guessType, ENTITY_TYPES, type Position } from "./api";
-  import { app, act, ask, plural, toast, entityById, cardById, nameOf, type Sel } from "./state.svelte";
+  import { app, act, ask, plural, toast, undoRedo, entityById, cardById, nameOf, type Sel } from "./state.svelte";
   import ExportDialog from "./ExportDialog.svelte";
   let exporting = $state(false);
 
@@ -210,7 +210,7 @@
       const t = s.kind === "entity" ? entityById(s.id) : cardById(s.id);
       if (t) { t.x = p.x; t.y = p.y; }
     });
-    if (ps.length) api.savePositions(ps);
+    if (ps.length) api.savePositions(ps, true);
   }
 
   export function openForm(rendered?: { x: number; y: number }) {
@@ -250,7 +250,9 @@
       const ev = app.graph.cards.filter((c) => c.entities.includes(id)).length;
       if ((links || ev) && !(await ask(`Delete ${nameOf(id)}? It has ${plural(links, "link")} and ${plural(ev, "photo or note")} linked to it.`))) return;
     }
+    if (n > 1) await api.groupBegin(`Delete ${n} items`);
     await act(async () => {
+      try {
       for (const s of app.selection) {
         if (s.kind === "entity") await api.entityDelete(s.id);
         else if (s.kind === "link") await api.linkDelete(s.id);
@@ -260,7 +262,10 @@
           for (const eid of c?.entities ?? []) await api.cardLink(s.id, eid, false);
         }
       }
-    }, "Deleted");
+      } finally {
+        if (n > 1) await api.groupEnd();
+      }
+    }, "Deleted (Ctrl+Z brings it back)");
     app.selection = [];
   }
 
@@ -509,6 +514,8 @@
     <button onclick={() => openForm()} title="Add node (A, or double-click the graph)">Add node</button>
     <button onclick={linkSelected} title="Link two selected nodes, first → second (L)">Link</button>
     <button onclick={deleteSelected} title="Delete selected (Del)">Delete</button>
+    <button onclick={() => undoRedo()} disabled={!app.undo.undo} title={app.undo.undo ? `Undo: ${app.undo.undo} (Ctrl+Z)` : "Nothing to undo"}>Undo</button>
+    <button onclick={() => undoRedo(true)} disabled={!app.undo.redo} title={app.undo.redo ? `Redo: ${app.undo.redo} (Ctrl+Shift+Z)` : "Nothing to redo"}>Redo</button>
     <span class="sep"></span>
     <select bind:value={layoutName} style="width:auto">
       <option value="cose">Force</option>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, errText, type CaseInfo } from "./lib/api";
-  import { app, reload, toast, act } from "./lib/state.svelte";
+  import { app, reload, toast, act, undoRedo } from "./lib/state.svelte";
   import Graph from "./lib/Graph.svelte";
   import LeftPanel from "./lib/LeftPanel.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
@@ -129,7 +129,13 @@
       return;
     }
     if (!app.caseInfo || isTyping(ev.target) || app.preview) return;
-    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.key.toLowerCase() !== "v") return;
+    const k = ev.key.toLowerCase();
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (k === "z" || (k === "y" && !ev.shiftKey))) {
+      ev.preventDefault();
+      undoRedo(k === "y" || ev.shiftKey);
+      return;
+    }
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || k !== "v") return;
     ev.preventDefault();
     const c = await act(() => api.clipboardPaste());
     if (c) toast(c.kind === "photo" ? "Photo added" : "Note added from clipboard");
