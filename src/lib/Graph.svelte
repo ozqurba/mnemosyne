@@ -131,7 +131,10 @@
       if (hl?.nodes.length) {
         userMoved = true;
         const eles = cy.nodes().filter((n) => hl.nodes.includes(Number(n.id().slice(1))) && n.hasClass("entity"));
-        cy.animate({ fit: { eles, padding: 70 } }, { duration: 300 });
+        // One node (or two close ones) would fill the screen: centre instead, at a readable zoom.
+        const bb = eles.boundingBox();
+        if (eles.length && bb.w < 200 && bb.h < 200) cy.animate({ center: { eles }, zoom: Math.max(cy.zoom(), 1) }, { duration: 300 });
+        else cy.animate({ fit: { eles, padding: 70 } }, { duration: 300 });
       }
     });
   });
