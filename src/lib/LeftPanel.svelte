@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import { app, act, ask, entityById, cardById, nameOf, toast } from "./state.svelte";
   import { errText, type ToolInfo } from "./api";
+  import { visible, shortestPath, mostConnected, brokers, groups } from "./analysis";
 
   // ---- tools ----
   let tools = $state<ToolInfo[]>([]);
@@ -125,6 +126,40 @@
     const r = await act(() => api.merge(k, others), `Merged ${others.length + 1} nodes`);
     if (r) app.selection = [{ kind: "entity", id: r.id }];
   }
+  // ---- analysis (on what the filter shows) ----
+  const shown = $derived(visible(app.graph, app.filter));
+  const big = $derived(shown.entities.length > 2500);
+  let brokersAsked = $state(false);
+  const topLinked = $derived(mostConnected(shown, 8));
+  const topBrokers = $derived(!big || brokersAsked ? brokers(shown, 8) : []);
+  const parts = $derived(groups(shown));
+  /** Links per node, to name each group after its busiest node. */
+  const degree = $derived(new Map(mostConnected(shown, Infinity).map((r) => [r.id, r.score])));
+  function findPath() {
+    const [a, b] = selEntities;
+    const p = shortestPath(shown, a.id, b.id);
+    if (!p) return toast(`${nameOf(a.id)} and ${nameOf(b.id)} are not connected${app.filter.hidden.length || app.filter.confidence || app.filter.from || app.filter.to ? " with this filter" : ""}`, true);
+    app.highlight = { ...p, kind: "path", label: `Path ${nameOf(a.id)} → ${nameOf(b.id)}: ${p.links.length} link${p.links.length === 1 ? "" : "s"}` };
+  }
+  function showGroup(i: number) {
+    const ids = new Set(parts[i]);
+    const links = shown.links.filter((l) => ids.has(l.src) && ids.has(l.dst)).map((l) => l.id);
+    app.highlight = { nodes: parts[i], links, kind: "group", label: `Group ${i + 1}: ${parts[i].length} nodes` };
+  }
+  /** Steps of the highlighted path, with the link between each pair. */
+  const steps = $derived.by(() => {
+    const h = app.highlight;
+    if (h?.kind !== "path") return [];
+    return h.nodes.map((n, i) => {
+      const l = i ? app.graph.links.find((x) => x.id === h.links[i - 1]) : undefined;
+      return { node: n, via: l ? `${l.src === n ? "←" : "→"} ${l.label || l.type}` : "" };
+    });
+  });
+  function toggleType(t: string) {
+    const h = app.filter.hidden;
+    app.filter.hidden = h.includes(t) ? h.filter((x) => x !== t) : [...h, t];
+  }
+
   async function linkTwo() {
     const [a, b] = selEntities;
     const l = await act(() => api.linkUpsert({ src: a.id, dst: b.id, type: "Relationship" }), "Link created");
@@ -317,6 +352,15 @@
     <h3>{selEntities.length} nodes selected</h3>
     {#if selEntities.length === 2}
       <button onclick={linkTwo}>Link {nameOf(selEntities[0].id)} → {nameOf(selEntities[1].id)}</button>
+      <button onclick={findPath} title="Fewest links between the two, in any direction">Shortest path</button>
+      {#if steps.length}
+        <div class="steps">
+          {#each steps as st (st.node)}
+            {#if st.via}<div class="muted small via">{st.via}</div>{/if}
+            <button class="ghost text item" onclick={() => pick(st.node)}>{nameOf(st.node)}</button>
+          {/each}
+        </div>
+      {/if}
     {/if}
     <h3>Merge into one</h3>
     <p class="muted">Links, evidence and sources move to the node you keep. The others are deleted.</p>
@@ -337,10 +381,38 @@
 
     <h3>On the board</h3>
     {#each counts as [t, n]}
-      <div class="row"><span class="dot" style="border-color:{typeColor(t)}"></span><span class="grow">{t}</span><span>{n}</span></div>
+      <button class="ghost item legend" class:off={app.filter.hidden.includes(t)} title="Show or hide {t}" onclick={() => toggleType(t)}>
+        <span class="dot" style="border-color:{typeColor(t)}"></span><span class="grow">{t}</span><span>{n}</span>
+      </button>
     {:else}
       <p class="muted">Nothing yet.</p>
     {/each}
+
+    {#if shown.links.length}
+      <h3>Most connected</h3>
+      {#each topLinked as r (r.id)}
+        <button class="ghost item" onclick={() => pick(r.id)}><span class="grow text">{nameOf(r.id)}</span><span class="muted">{r.score}</span></button>
+      {/each}
+
+      <h3 title="Nodes that many shortest paths pass through: the shared server, the middleman">Brokers</h3>
+      {#if big && !brokersAsked}
+        <button onclick={() => (brokersAsked = true)}>Work out (large graph: a few seconds)</button>
+      {:else}
+        {#each topBrokers as r (r.id)}
+          <button class="ghost item" onclick={() => pick(r.id)}><span class="grow text">{nameOf(r.id)}</span><span class="muted">{r.score}</span></button>
+        {:else}
+          <p class="muted">None: nothing joins separate parts.</p>
+        {/each}
+      {/if}
+
+      <h3>Groups ({parts.length})</h3>
+      {#each parts.slice(0, 8) as part, i (part[0])}
+        <button class="ghost item" class:cur={app.highlight?.kind === "group" && app.highlight.nodes[0] === part[0]} onclick={() => showGroup(i)}>
+          <span class="grow text">Group {i + 1}: {nameOf(part.reduce((b, id) => ((degree.get(id) ?? 0) > (degree.get(b) ?? 0) ? id : b), part[0]))} …</span><span class="muted">{part.length}</span>
+        </button>
+      {/each}
+      {#if parts.length > 8}<p class="muted">and {parts.length - 8} smaller</p>{/if}
+    {/if}
 
     <h3>Keys</h3>
     <div class="keys">
@@ -382,6 +454,11 @@
   .radio input { width: auto; }
   .keys { line-height: 2; color: var(--muted); }
   .tools { display: flex; flex-wrap: wrap; gap: 4px; }
+  .legend { padding: 1px 2px; font-size: 13px; }
+  .legend.off { opacity: 0.4; text-decoration: line-through; }
+  .steps { margin-top: 8px; border-left: 3px solid #d23030; padding-left: 6px; }
+  .via { padding-left: 8px; }
+  .cur { font-weight: 600; }
   .tools .mine { border-style: dashed; }
   .tools .broken { color: #b3261e; border-color: #b3261e; }
 </style>

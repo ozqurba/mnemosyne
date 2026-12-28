@@ -25,5 +25,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx svelte-check --threshold error
+      - run: npm test
       - run: cargo test
         working-directory: src-tauri

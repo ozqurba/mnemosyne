@@ -1,4 +1,5 @@
 import { api, errText, type Batch, type CaseInfo, type Graph, type RunStarted } from "./api";
+import { NO_FILTER, type Filter } from "./analysis";
 
 export type Run = RunStarted & {
   lines: { text: string; err: boolean }[];
@@ -13,6 +14,10 @@ export type Sel = { kind: "entity" | "link" | "card"; id: number };
 
 export const app = $state({
   caseInfo: null as CaseInfo | null,
+  /** What the graph shows (nothing is deleted by a filter). */
+  filter: { ...NO_FILTER } as Filter,
+  /** A path or group drawn in red; everything else fades. */
+  highlight: null as { nodes: number[]; links: number[]; label: string; kind: "path" | "group" } | null,
   /** What Ctrl+Z and Ctrl+Shift+Z would do now. */
   undo: { undo: null, redo: null } as { undo: string | null; redo: string | null },
   graph: { entities: [], links: [], cards: [] } as Graph,

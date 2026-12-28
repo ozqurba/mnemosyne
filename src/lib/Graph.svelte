@@ -4,6 +4,10 @@
   import { api, fileUrl, typeColor, guessType, ENTITY_TYPES, type Position } from "./api";
   import { app, act, ask, plural, toast, undoRedo, entityById, cardById, nameOf, type Sel } from "./state.svelte";
   import ExportDialog from "./ExportDialog.svelte";
+  import { visible, filterActive, NO_FILTER } from "./analysis";
+  let filtering = $state(false);
+  const typesOnBoard = $derived([...new Set(app.graph.entities.map((e) => e.type))].sort());
+  const shown = $derived(visible(app.graph, app.filter));
   let exporting = $state(false);
 
   let box: HTMLDivElement = $state()!;
@@ -78,7 +82,11 @@
     const placedNow = placeMissing();
     for (const s of app.selection) cy.getElementById(idOf(s)).select();
     const slug = app.caseInfo?.slug ?? "";
-    if (slug !== lastCase) { lastCase = slug; userMoved = false; fitted = false; }
+    if (slug !== lastCase) {
+      lastCase = slug; userMoved = false; fitted = false;
+      app.filter = { ...NO_FILTER }; app.highlight = null;
+    }
+    applyView();
     // Fit once when a case's graph first appears; after that the camera stays put.
     if (!fitted && app.graph.entities.length && box.clientWidth > 50) { fitView(); fitted = true; }
     else {
@@ -89,6 +97,47 @@
       if (out) fitView();
     }
     syncing = false;
+  }
+
+  /** Hide what the filter leaves out; fade all but the highlighted path or group. */
+  function applyView() {
+    if (!cy) return;
+    const v = visible(app.graph, app.filter);
+    const ents = new Set(v.entities.map((e) => `e${e.id}`));
+    const links = new Set(v.links.map((l) => `l${l.id}`));
+    const cards = new Set(v.cards.map((c) => `c${c.id}`));
+    const hl = app.highlight;
+    const hn = new Set(hl?.nodes.map((n) => `e${n}`) ?? []);
+    const hlk = new Set(hl?.links.map((n) => `l${n}`) ?? []);
+    cy.batch(() => {
+      cy.elements().forEach((el) => {
+        const id = el.id();
+        const out = id.startsWith("cl")
+          ? !cards.has(el.data("source")) || !ents.has(el.data("target"))
+          : id[0] === "e" ? !ents.has(id) : id[0] === "l" ? !links.has(id) : !cards.has(id);
+        el.toggleClass("hidden", out);
+        // A path is drawn in red; a group keeps its colours and the rest fades.
+        el.toggleClass("hl", hl?.kind === "path" && (hn.has(id) || hlk.has(id)));
+        el.toggleClass("faded", !!hl && !hn.has(id) && !hlk.has(id));
+      });
+    });
+  }
+  $effect(() => {
+    void JSON.stringify(app.filter);
+    const hl = app.highlight;
+    if (!cy) return;
+    untrack(() => {
+      applyView();
+      if (hl?.nodes.length) {
+        userMoved = true;
+        const eles = cy.nodes().filter((n) => hl.nodes.includes(Number(n.id().slice(1))) && n.hasClass("entity"));
+        cy.animate({ fit: { eles, padding: 70 } }, { duration: 300 });
+      }
+    });
+  });
+  function toggleType(t: string) {
+    const h = app.filter.hidden;
+    app.filter.hidden = h.includes(t) ? h.filter((x) => x !== t) : [...h, t];
   }
 
   /** Nodes with no saved position: new entities around the centre, cards next to their first node. */
@@ -340,7 +389,7 @@
     else if (ev.key === "a") { ev.preventDefault(); openForm(); }
     else if (ev.key === "l") linkSelected();
     else if (ev.key === "f") fitView();
-    else if (ev.key === "Escape") { form = null; cy.elements().unselect(); }
+    else if (ev.key === "Escape") { form = null; app.highlight = null; cy.elements().unselect(); }
   }
 
   onMount(() => {
@@ -427,6 +476,10 @@
           selector: "edge.pin",
           style: { width: 1, "line-color": "#c46b4a", "line-style": "dashed", "curve-style": "straight" },
         },
+        { selector: ".hidden", style: { display: "none" } },
+        { selector: ".faded", style: { opacity: 0.15 } },
+        { selector: "node.entity.hl", style: { "border-color": "#d23030", "border-width": 4, "z-index": 20 } },
+        { selector: "edge.hl", style: { "line-color": "#d23030", "target-arrow-color": "#d23030", width: 3, "z-index": 20 } },
         { selector: "node:selected", style: { "border-width": 3, "border-color": "#111", "overlay-opacity": 0 } },
         { selector: "edge:selected", style: { width: 2.5, "line-color": "#111", "target-arrow-color": "#111" } },
       ],
@@ -527,10 +580,39 @@
     <button onclick={runLayout}>Arrange</button>
     <button onclick={() => fitView()} title="Fit (F)">Fit</button>
     <span class="sep"></span>
+    <button onclick={() => (filtering = !filtering)} class:on={filterActive(app.filter)} title="Show only some types, confidence or dates">Filter{filterActive(app.filter) ? " •" : ""}</button>
+    <span class="sep"></span>
     <button onclick={() => (exporting = true)} disabled={!app.graph.entities.length} title="PNG, SVG, CSV, Constellation">Export</button>
   </div>
+  {#if filtering}
+    <div class="filterbar">
+      <div class="chips">
+        {#each typesOnBoard as t (t)}
+          <button class="chip" class:off={app.filter.hidden.includes(t)} style="border-color:{typeColor(t)}" onclick={() => toggleType(t)} title="Show or hide {t}">{t}</button>
+        {/each}
+      </div>
+      <div class="frow">
+        <select bind:value={app.filter.confidence} style="width:auto" title="Confidence of nodes and links">
+          <option value="">Any confidence</option>
+          <option value="notlow">Hide low</option>
+          <option value="high">High only</option>
+        </select>
+        <label class="muted">Added from <input type="date" bind:value={app.filter.from} /></label>
+        <label class="muted">to <input type="date" bind:value={app.filter.to} /></label>
+        <button class="ghost" onclick={() => (app.filter = { ...NO_FILTER })} disabled={!filterActive(app.filter)}>Clear</button>
+        <span class="muted count">{shown.entities.length} of {app.graph.entities.length} nodes</span>
+      </div>
+    </div>
+  {/if}
+  {#if app.highlight}
+    <div class="hlbar">
+      <span class="grow">{app.highlight.label}</span>
+      <button class="ghost" onclick={() => (app.highlight = null)} title="Esc">Clear</button>
+    </div>
+  {/if}
   {#if exporting && cy}<ExportDialog {cy} onclose={() => (exporting = false)} />{/if}
 
+  <div class="stage">
   <div
     class="cy"
     class:drop={dropHint}
@@ -607,6 +689,7 @@
       {/if}
     </div>
   {/if}
+  </div>
 </div>
 
 <style>
@@ -616,16 +699,27 @@
     background: #fff; flex: none;
   }
   .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
-  .cy { flex: 1; min-height: 0; background: #fff; }
+  .stage { flex: 1; min-height: 0; position: relative; }
+  .cy { position: absolute; inset: 0; background: #fff; }
+  .on { border-color: #111; font-weight: 600; }
+  .filterbar { padding: 6px 8px; border-bottom: 1px solid var(--line); background: #fafafa; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { border-width: 2px; padding: 1px 8px; border-radius: 12px; font-size: 12px; }
+  .chip.off { opacity: 0.4; text-decoration: line-through; }
+  .frow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .frow label { display: flex; gap: 4px; align-items: center; margin: 0; }
+  .frow input[type="date"] { width: auto; }
+  .count { margin-left: auto; white-space: nowrap; }
+  .hlbar { display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: #fdecec; border-bottom: 1px solid #f1b9b9; color: #8a1c1c; flex: none; }
   .cy.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
   .empty { position: absolute; top: 45%; width: 100%; text-align: center; pointer-events: none; line-height: 2; }
   .nodeform {
     position: absolute; z-index: 10; width: 250px; background: #fff; border: 1px solid var(--line-strong);
-    border-radius: 6px; padding: 8px; margin-top: 36px;
+    border-radius: 6px; padding: 8px;
   }
   .hover {
     position: absolute; z-index: 20; pointer-events: none; max-width: 300px; background: #fff;
-    border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px; margin-top: 36px;
+    border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); line-height: 1.5;
   }
   .htype { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }

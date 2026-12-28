@@ -81,6 +81,19 @@ hl.window_rule({ match = { class = "mnemosyne" }, opacity = "1 override" })
 Drag a photo or note from the right panel onto a node to link it; it then appears next to that
 node on the graph. Hover a node to see all its fields, notes and evidence.
 
+### Analysis and filters
+
+- **Filter** (graph toolbar) hides node types, low-confidence nodes and links, or anything added
+  outside a date range. Clicking a type under *On the board* hides it too. Nothing is deleted.
+- Select two nodes and press **Shortest path**: the fewest links between them, in any direction,
+  drawn in red and listed step by step.
+- With nothing selected, the left panel lists the **most connected** nodes, the **brokers**
+  (nodes that many shortest paths go through: the shared server, the middleman) and the separate
+  **groups** on the board. Click one to see it; `Esc` clears.
+
+All of these use what the filter shows, so "is there still a path without the low-confidence
+links?" is one click.
+
 ### Tools and the terminal
 
 Select a node: **Run a tool** in the left panel lists the tools that take its type.
@@ -175,6 +188,7 @@ Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and writt
 ```bash
 cd src-tauri && cargo test      # parsers, import, export, inbox, push
 npm run check                   # Svelte and TypeScript
+npm test                        # graph analysis
 ```
 
 `scripts/drive.sh` clicks and types in the real window for UI checks on Hyprland (needs

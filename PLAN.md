@@ -130,8 +130,8 @@ Each milestone ends with something I can open and use.
 | M6 | Out | Export graph as PNG/SVG, tables as CSV, Constellation CSV; `mnemo push` | done ("Open folder" untested) |
 | M7 | Your tools | A `.toml` file per tool in `~/.config/mnemosyne/tools/`; text, regex lines, JSON and nmap XML outputs; OK before a new file runs | done |
 | M8 | Undo | Ctrl+Z / Ctrl+Shift+Z for every change to the board, imports included | done (history ends when the case closes) |
-| M9 | Analysis | Shortest path between two nodes, most connected nodes, groups (clusters), filter by type, confidence and date | next |
-| M10 | Web capture | From a URL node: screenshot, HTML, time, SHA-256 and an archive.org link saved as evidence | |
+| M9 | Analysis | Shortest path between two nodes, most connected nodes, groups (clusters), filter by type, confidence and date | done |
+| M10 | Web capture | From a URL node: screenshot, HTML, time, SHA-256 and an archive.org link saved as evidence | next |
 | M11 | Timeline | Dated links, evidence and fields in time order; click to jump to the node | |
 | M12 | Map | Nodes with coordinates (photo EXIF, IP geolocation, Location nodes) on a map; tiles only when asked (OPSEC) | |
 | M13 | Everywhere | Windows and macOS packages from the release workflow; in-app updates | |
