@@ -1,0 +1,327 @@
+<script lang="ts">
+  import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
+  import { untrack } from "svelte";
+  import { app, act, entityById, cardById, nameOf } from "./state.svelte";
+
+  // ---- case ----
+  let cTitle = $state("");
+  let cQuestion = $state("");
+  $effect(() => {
+    cTitle = app.caseInfo?.title ?? "";
+    cQuestion = app.caseInfo?.question ?? "";
+  });
+  async function saveCase() {
+    if (!app.caseInfo || (cTitle === app.caseInfo.title && cQuestion === app.caseInfo.question)) return;
+    const info = await act(() => api.caseUpdate(cTitle, cQuestion));
+    if (info) app.caseInfo = info;
+  }
+
+  const sel = $derived(app.selection);
+  const one = $derived(sel.length === 1 ? sel[0] : null);
+  const entity = $derived(one?.kind === "entity" ? entityById(one.id) : undefined);
+  const link = $derived(one?.kind === "link" ? app.graph.links.find((l) => l.id === one.id) : undefined);
+  const card = $derived(one?.kind === "card" ? cardById(one.id) : undefined);
+  const selEntities = $derived(sel.filter((s) => s.kind === "entity").map((s) => entityById(s.id)).filter((e): e is Entity => !!e));
+
+  // ---- entity form (a copy, saved with the Save button or Ctrl+Enter) ----
+  let ef = $state<Entity | null>(null);
+  let attrRows = $state<{ k: string; v: string }[]>([]);
+  let sources = $state<Source[]>([]);
+  let formId: number | null = null;
+  $effect(() => {
+    const e = entity;
+    // Another node, or this node changed while the form had no edits: load it.
+    // Edits in progress survive a reload caused by something else (linking a card, …).
+    const fresh = !e || e.id !== formId;
+    if (!fresh && untrack(() => dirty)) return;
+    formId = e?.id ?? null;
+    ef = e ? { ...e, attrs: { ...e.attrs } } : null;
+    base = e ? { ...e, attrs: { ...e.attrs } } : null;
+    attrRows = e ? Object.entries(e.attrs).map(([k, v]) => ({ k, v: String(v) })) : [];
+    if (fresh) sources = [];
+    if (e) api.sources(e.id, null).then((s) => (sources = s)).catch(() => {});
+  });
+  /** The node as it was when the form was filled; edits are compared with this. */
+  let base = $state<Entity | null>(null);
+  const dirty = $derived(
+    !!ef && !!base &&
+      (ef.type !== base.type || ef.value !== base.value || ef.label !== base.label ||
+        ef.confidence !== base.confidence || ef.notes !== base.notes ||
+        JSON.stringify(rowsToAttrs()) !== JSON.stringify(base.attrs))
+  );
+  function rowsToAttrs() {
+    const o: Record<string, string> = {};
+    for (const r of attrRows) if (r.k.trim()) o[r.k.trim()] = r.v;
+    return o;
+  }
+  async function saveEntity() {
+    if (!ef) return;
+    const e = ef;
+    await act(() => api.entityUpsert({ ...e, attrs: rowsToAttrs() }), "Saved");
+  }
+
+  const entLinks = $derived(entity ? app.graph.links.filter((l) => l.src === entity.id || l.dst === entity.id) : []);
+  const entCards = $derived(entity ? app.graph.cards.filter((c) => c.entities.includes(entity.id)) : []);
+
+  // ---- link form ----
+  let lf = $state<Link | null>(null);
+  $effect(() => {
+    lf = link ? { ...link } : null;
+  });
+  async function saveLink() {
+    if (!lf) return;
+    const l = lf;
+    await act(() => api.linkUpsert(l), "Saved");
+  }
+  async function reverseLink() {
+    if (!lf) return;
+    const l = lf;
+    await act(() => api.linkUpsert({ ...l, src: l.dst, dst: l.src }), "Reversed");
+  }
+
+  // ---- merge ----
+  let keep = $state<number | null>(null);
+  $effect(() => {
+    if (selEntities.length > 1 && !selEntities.some((e) => e.id === keep)) keep = selEntities[0].id;
+  });
+  async function merge() {
+    if (keep === null) return;
+    const k = keep;
+    const others = selEntities.map((e) => e.id).filter((id) => id !== k);
+    const r = await act(() => api.merge(k, others), `Merged ${others.length + 1} nodes`);
+    if (r) app.selection = [{ kind: "entity", id: r.id }];
+  }
+  async function linkTwo() {
+    const [a, b] = selEntities;
+    const l = await act(() => api.linkUpsert({ src: a.id, dst: b.id, type: "Relationship" }), "Link created");
+    if (l) app.selection = [{ kind: "link", id: l.id }];
+  }
+
+  function onFormKey(ev: KeyboardEvent, save: () => void) {
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); save(); }
+  }
+
+  const counts = $derived.by(() => {
+    const m = new Map<string, number>();
+    for (const e of app.graph.entities) m.set(e.type, (m.get(e.type) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  });
+
+  let search = $state("");
+  const found = $derived(
+    search.trim().length < 2 ? [] :
+      app.graph.entities.filter((e) =>
+        [e.value, e.label, e.notes, ...Object.values(e.attrs)].join(" ").toLowerCase().includes(search.trim().toLowerCase())
+      ).slice(0, 30)
+  );
+</script>
+
+<div class="lp">
+  <input class="search" placeholder="Search nodes" bind:value={search} />
+  {#if found.length}
+    <div class="found">
+      {#each found as e (e.id)}
+        <button class="ghost item" onclick={() => { app.selection = [{ kind: "entity", id: e.id }]; search = ""; }}>
+          <span class="dot" style="border-color:{typeColor(e.type)}"></span>{e.label || e.value}
+          <span class="muted">{e.type}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+
+  {#if entity && ef}
+    <h3>Node <span class="muted">#{entity.id}</span></h3>
+    <div onkeydown={(e) => onFormKey(e, saveEntity)} role="group">
+      <div class="row">
+        <div style="width:45%">
+          <label for="e-type">Type</label>
+          <select id="e-type" bind:value={ef.type}>
+            {#each ENTITY_TYPES.includes(entity.type) ? ENTITY_TYPES : [entity.type, ...ENTITY_TYPES] as t}<option value={t}>{t}</option>{/each}
+          </select>
+        </div>
+        <div class="grow">
+          <label for="e-conf">Confidence</label>
+          <select id="e-conf" bind:value={ef.confidence}>
+            {#each CONFIDENCE as c}<option value={c}>{c || "not set"}</option>{/each}
+          </select>
+        </div>
+      </div>
+      <label for="e-val">Value</label>
+      <input id="e-val" bind:value={ef.value} />
+      <label for="e-label">Label</label>
+      <input id="e-label" bind:value={ef.label} placeholder="Short name shown on the graph" />
+      <label for="e-notes">Notes</label>
+      <textarea id="e-notes" bind:value={ef.notes} rows="4"></textarea>
+
+      <label for="attr-0">Fields</label>
+      {#each attrRows as r, i}
+        <div class="row attr">
+          <input id="attr-{i}" style="width:40%" bind:value={r.k} placeholder="registrar" />
+          <input class="grow" bind:value={r.v} placeholder="value" />
+          <button class="ghost" title="Remove field" onclick={() => attrRows.splice(i, 1)}>×</button>
+        </div>
+      {/each}
+      <button class="ghost" onclick={() => attrRows.push({ k: "", v: "" })}>+ Add field</button>
+
+      <div class="row actions">
+        <button class="primary" onclick={saveEntity} disabled={!dirty}>Save</button>
+        {#if dirty}<span class="muted">Unsaved · <kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>{/if}
+        <span class="grow"></span>
+        <button class="danger" onclick={() => act(() => api.entityDelete(entity.id), "Node deleted")}>Delete</button>
+      </div>
+    </div>
+
+    <h3>Links ({entLinks.length})</h3>
+    {#each entLinks as l (l.id)}
+      {@const other = l.src === entity.id ? l.dst : l.src}
+      <div class="row item">
+        <span class="muted">{l.src === entity.id ? "→" : "←"}</span>
+        <button class="ghost grow text" onclick={() => (app.selection = [{ kind: "entity", id: other }])}>
+          {nameOf(other)}
+        </button>
+        <button class="ghost muted small" onclick={() => (app.selection = [{ kind: "link", id: l.id }])}>
+          {l.label || l.type}
+        </button>
+      </div>
+    {:else}
+      <p class="muted">Select another node too and press <kbd>L</kbd> to link.</p>
+    {/each}
+
+    <h3>Evidence ({entCards.length})</h3>
+    <div class="thumbs">
+      {#each entCards as c (c.id)}
+        <div class="thumb">
+          {#if c.kind === "photo"}
+            <button class="ghost img" onclick={() => (app.viewerCard = c.id)}><img src={fileUrl(c.path)} alt="" /></button>
+          {:else}
+            <button class="ghost note" onclick={() => (app.selection = [{ kind: "card", id: c.id }])}>{c.text}</button>
+          {/if}
+          <button class="ghost unlink" title="Unlink" onclick={() => act(() => api.cardLink(c.id, entity.id, false), "Unlinked")}>×</button>
+        </div>
+      {:else}
+        <p class="muted">Drag a photo or note from the right panel onto this node.</p>
+      {/each}
+    </div>
+
+    <h3>Sources</h3>
+    {#each sources as s (s.id)}
+      <div class="src"><span>{s.tool}</span>{#if s.detail}<span class="muted">{s.detail}</span>{/if}<span class="muted mono">{s.created_utc.replace("T", " ").replace("Z", "")}</span></div>
+    {/each}
+  {:else if link && lf}
+    <h3>Link <span class="muted">#{link.id}</span></h3>
+    <div class="ends">
+      <button class="ghost text" onclick={() => (app.selection = [{ kind: "entity", id: link.src }])}>{nameOf(link.src)}</button>
+      <span class="muted">↓</span>
+      <button class="ghost text" onclick={() => (app.selection = [{ kind: "entity", id: link.dst }])}>{nameOf(link.dst)}</button>
+    </div>
+    <div onkeydown={(e) => onFormKey(e, saveLink)} role="group">
+      <label for="l-type">Type</label>
+      <input id="l-type" list="ltypes" bind:value={lf.type} />
+      <label for="l-label">Label</label>
+      <input id="l-label" bind:value={lf.label} placeholder="resolves to" />
+      <div class="row">
+        <div class="grow">
+          <label for="l-dt">Date and time (UTC)</label>
+          <input id="l-dt" bind:value={lf.datetime_utc} placeholder="YYYY-MM-DD HH:MM:SS" />
+        </div>
+        <div style="width:40%">
+          <label for="l-conf">Confidence</label>
+          <select id="l-conf" bind:value={lf.confidence}>
+            {#each CONFIDENCE as c}<option value={c}>{c || "not set"}</option>{/each}
+          </select>
+        </div>
+      </div>
+      <div class="row actions">
+        <button class="primary" onclick={saveLink}>Save</button>
+        <button onclick={reverseLink}>Reverse</button>
+        <span class="grow"></span>
+        <button class="danger" onclick={() => act(() => api.linkDelete(link.id), "Link deleted")}>Delete</button>
+      </div>
+    </div>
+  {:else if card}
+    <h3>{card.kind === "photo" ? "Photo" : "Note"} <span class="muted">#{card.id}</span></h3>
+    {#if card.kind === "photo"}
+      <button class="ghost img" onclick={() => (app.viewerCard = card.id)}><img class="full" src={fileUrl(card.path)} alt="" /></button>
+      <div class="muted mono">sha256 {card.sha256}</div>
+    {:else}
+      <p class="notetext">{card.text}</p>
+    {/if}
+    <div class="muted">Captured {card.captured_utc}</div>
+    <h3>Linked to</h3>
+    {#each card.entities as id}
+      <div class="row item">
+        <button class="ghost grow text" onclick={() => (app.selection = [{ kind: "entity", id }])}>{nameOf(id)}</button>
+        <button class="ghost" title="Unlink" onclick={() => act(() => api.cardLink(card.id, id, false), "Unlinked")}>×</button>
+      </div>
+    {:else}
+      <p class="muted">Not linked. Drag it from the right panel onto a node.</p>
+    {/each}
+  {:else if selEntities.length > 1}
+    <h3>{selEntities.length} nodes selected</h3>
+    {#if selEntities.length === 2}
+      <button onclick={linkTwo}>Link {nameOf(selEntities[0].id)} → {nameOf(selEntities[1].id)}</button>
+    {/if}
+    <h3>Merge into one</h3>
+    <p class="muted">Links, evidence and sources move to the node you keep. The others are deleted.</p>
+    {#each selEntities as e (e.id)}
+      <label class="radio">
+        <input type="radio" name="keep" value={e.id} bind:group={keep} />
+        <span class="dot" style="border-color:{typeColor(e.type)}"></span>
+        {e.value} <span class="muted">{e.type}</span>
+      </label>
+    {/each}
+    <button class="primary" style="margin-top:8px" onclick={merge}>Merge {selEntities.length} nodes</button>
+  {:else}
+    <h3>Case</h3>
+    <label for="c-title">Title</label>
+    <input id="c-title" bind:value={cTitle} onblur={saveCase} />
+    <label for="c-q">Question</label>
+    <textarea id="c-q" bind:value={cQuestion} onblur={saveCase} placeholder="Who runs the phishing domains that copy bank X?"></textarea>
+
+    <h3>On the board</h3>
+    {#each counts as [t, n]}
+      <div class="row"><span class="dot" style="border-color:{typeColor(t)}"></span><span class="grow">{t}</span><span>{n}</span></div>
+    {:else}
+      <p class="muted">Nothing yet.</p>
+    {/each}
+
+    <h3>Keys</h3>
+    <div class="keys">
+      <kbd>A</kbd> add node · <kbd>L</kbd> link two selected · <kbd>Del</kbd> delete<br />
+      <kbd>F</kbd> fit · <kbd>N</kbd> new note · <kbd>Ctrl</kbd>+<kbd>V</kbd> paste photo or text<br />
+      Shift+click or Shift+drag to select many. Drag a photo or note onto a node to link it.
+    </div>
+  {/if}
+
+  <datalist id="types">{#each ENTITY_TYPES as t}<option value={t}></option>{/each}</datalist>
+  <datalist id="ltypes">{#each LINK_TYPES as t}<option value={t}></option>{/each}</datalist>
+</div>
+
+<style>
+  .lp { padding: 8px 12px 24px; }
+  .search { margin-bottom: 4px; }
+  .found { border: 1px solid var(--line); background: #fff; border-radius: 4px; margin-bottom: 8px; }
+  .item { width: 100%; text-align: left; display: flex; gap: 6px; align-items: center; }
+  .text { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .small { font-size: 11px; }
+  .ends { display: flex; flex-direction: column; align-items: flex-start; }
+  .ends .text { max-width: 100%; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid; display: inline-block; flex: none; }
+  .attr { margin-bottom: 4px; }
+  .actions { margin-top: 10px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .thumb { position: relative; }
+  .thumb img { height: 64px; display: block; border: 1px solid var(--line); }
+  .img { padding: 0; }
+  .note {
+    width: 110px; height: 64px; background: var(--note); font-size: 11px; text-align: left;
+    overflow: hidden; padding: 4px; border: 1px solid #e5d98a; white-space: pre-wrap;
+  }
+  .unlink { position: absolute; top: -6px; right: -6px; padding: 0 5px; background: #fff; border: 1px solid var(--line); }
+  .src { font-size: 12px; margin-bottom: 3px; display: flex; flex-wrap: wrap; gap: 0 6px; }
+  .full { max-width: 100%; border: 1px solid var(--line); }
+  .notetext { white-space: pre-wrap; background: var(--note); padding: 8px; border-radius: 4px; }
+  .radio { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; margin: 4px 0; }
+  .radio input { width: auto; }
+  .keys { line-height: 2; color: var(--muted); }
+</style>

@@ -1,0 +1,117 @@
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+
+export type Entity = {
+  id: number;
+  type: string;
+  value: string;
+  label: string;
+  confidence: string;
+  notes: string;
+  attrs: Record<string, string>;
+  x: number | null;
+  y: number | null;
+  created_utc: string;
+};
+export type EntityInput = Partial<Entity> & { type: string; value: string };
+
+export type Link = {
+  id: number;
+  src: number;
+  dst: number;
+  type: string;
+  label: string;
+  datetime_utc: string;
+  confidence: string;
+  created_utc: string;
+};
+export type LinkInput = Partial<Link> & { src: number; dst: number };
+
+export type Card = {
+  id: number;
+  kind: "photo" | "note";
+  text: string;
+  sha256: string;
+  path: string;
+  source_url: string;
+  captured_utc: string;
+  x: number | null;
+  y: number | null;
+  entities: number[];
+};
+
+export type Source = { id: number; tool: string; detail: string; created_utc: string };
+export type Graph = { entities: Entity[]; links: Link[]; cards: Card[] };
+export type CaseInfo = { slug: string; title: string; question: string; dir: string };
+export type Position = { kind: "entity" | "card"; id: number; x: number; y: number };
+
+export const api = {
+  casesRoot: () => invoke<string>("cases_root"),
+  caseInitial: () => invoke<string | null>("case_initial"),
+  casesList: () => invoke<CaseInfo[]>("cases_list"),
+  caseCreate: (title: string) => invoke<CaseInfo>("case_create", { title }),
+  caseOpen: (slug: string) => invoke<CaseInfo>("case_open", { slug }),
+  caseUpdate: (title: string, question: string) => invoke<CaseInfo>("case_update", { title, question }),
+  graph: () => invoke<Graph>("graph_get"),
+  entityUpsert: (entity: EntityInput) => invoke<Entity>("entity_upsert", { entity }),
+  entityDelete: (id: number) => invoke<void>("entity_delete", { id }),
+  merge: (keep: number, others: number[]) => invoke<Entity>("entities_merge", { keep, others }),
+  linkUpsert: (link: LinkInput) => invoke<Link>("link_upsert", { link }),
+  linkDelete: (id: number) => invoke<void>("link_delete", { id }),
+  sources: (entityId: number | null, linkId: number | null) =>
+    invoke<Source[]>("sources_get", { entityId, linkId }),
+  savePositions: (positions: Position[]) => invoke<void>("positions_save", { positions }),
+  noteAdd: (text: string) => invoke<Card>("note_add", { text }),
+  photoAdd: (bytes: Uint8Array, ext: string, how: string, sourceUrl = "") =>
+    invoke<Card>("photo_add", bytes, {
+      headers: { "x-ext": ext, "x-how": how, "x-source-url": sourceUrl },
+    }),
+  clipboardPaste: () => invoke<Card>("clipboard_paste"),
+  cardUpdate: (id: number, text: string, sourceUrl: string) =>
+    invoke<Card>("card_update", { id, text, sourceUrl }),
+  cardDelete: (id: number) => invoke<void>("card_delete", { id }),
+  cardLink: (cardId: number, entityId: number, on: boolean) =>
+    invoke<Card>("card_link", { cardId, entityId, on }),
+};
+
+export const fileUrl = (path: string) => (path ? convertFileSrc(path) : "");
+
+export const ENTITY_TYPES = [
+  "Domain", "Host", "IP", "Netblock", "ASN", "URL", "Email", "Username", "Account",
+  "Person", "Organisation", "Phone", "Wallet", "Hash", "Location", "Document", "Other",
+];
+export const LINK_TYPES = [
+  "Relationship", "Network", "Communication", "Correlation", "Location", "Similarity",
+  "Referenced", "Created", "Owns", "Uses",
+];
+export const CONFIDENCE = ["", "low", "moderate", "high"];
+
+/** Border colour per type group, so the graph stays black and white but readable. */
+export function typeColor(t: string): string {
+  if (["Domain", "Host", "URL"].includes(t)) return "#1f6feb";
+  if (["IP", "Netblock", "ASN"].includes(t)) return "#2da44e";
+  if (["Email", "Username", "Account", "Phone"].includes(t)) return "#bf3989";
+  if (["Person", "Organisation"].includes(t)) return "#d1242f";
+  if (["Wallet", "Hash"].includes(t)) return "#9a6700";
+  return "#57606a";
+}
+
+/** Best guess of the node type from what was typed; null when unsure. */
+export function guessType(v: string): string | null {
+  const s = v.trim();
+  if (!s) return null;
+  if (/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(s) || /^[0-9a-f:]+\/\d{1,3}$/i.test(s)) return "Netblock";
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s) || (/^[0-9a-f:]+$/i.test(s) && s.includes("::"))) return "IP";
+  if (/^AS\d+$/i.test(s)) return "ASN";
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return "Email";
+  if (/^(https?|hxxps?):\/\//i.test(s)) return "URL";
+  if (/^0x[0-9a-f]{40}$/i.test(s) || /^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/.test(s) || /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(s)) return "Wallet";
+  if (/^([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s)) return "Hash";
+  if (/^\+?[\d\s().-]{7,}$/.test(s)) return "Phone";
+  if (/^@?[\w.]{2,30}$/.test(s) && s.startsWith("@")) return "Username";
+  if (/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s)) return s.split(".").length > 2 ? "Host" : "Domain";
+  return null;
+}
+
+export function errText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mnemosyne
+GenericName=Detective board
+Comment=Link graph, screenshots and notes for investigations
+Exec=mnemosyne %U
+Icon=mnemosyne
+Terminal=false
+Categories=Utility;
+StartupWMClass=mnemosyne
+Keywords=osint;graph;evidence;investigation;

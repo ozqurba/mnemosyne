@@ -1,0 +1,555 @@
+<script lang="ts">
+  import { onMount, untrack } from "svelte";
+  import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from "cytoscape";
+  import { api, fileUrl, typeColor, guessType, ENTITY_TYPES, type Position } from "./api";
+  import { app, act, ask, plural, toast, entityById, cardById, nameOf, type Sel } from "./state.svelte";
+
+  let box: HTMLDivElement = $state()!;
+  let cy: Core;
+  let syncing = false;
+  /** Until the user pans or zooms, keep the whole graph in view. */
+  let userMoved = false;
+  let lastCase = "";
+  let fitted = false;
+
+  // New node form (opens on double-click or the toolbar button)
+  let form = $state<{ x: number; y: number; sx: number; sy: number } | null>(null);
+  let fType = $state("Domain");
+  let fValue = $state("");
+  /** Once the user picks a type by hand, stop guessing it from the value. */
+  let fTypeTouched = $state(false);
+  let valueInput = $state<HTMLInputElement>();
+
+  let hover = $state<{ sel: Sel; x: number; y: number } | null>(null);
+  let layoutName = $state("cose");
+  let dropHint = $state(false);
+
+  const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+  function elements(): ElementDefinition[] {
+    const els: ElementDefinition[] = [];
+    const g = app.graph;
+    for (const e of g.entities) {
+      els.push({
+        group: "nodes",
+        data: { id: `e${e.id}`, label: truncate(e.label || e.value, 40), color: typeColor(e.type), type: e.type },
+        position: { x: e.x ?? 0, y: e.y ?? 0 },
+        classes: "entity" + (e.confidence === "low" ? " low" : ""),
+      });
+    }
+    for (const l of g.links) {
+      els.push({
+        group: "edges",
+        data: { id: `l${l.id}`, source: `e${l.src}`, target: `e${l.dst}`, label: l.label || "" },
+        classes: "link",
+      });
+    }
+    for (const c of g.cards) {
+      if (!c.entities.length) continue; // cards appear on the graph once linked
+      els.push({
+        group: "nodes",
+        data: {
+          id: `c${c.id}`,
+          label: c.kind === "note" ? truncate(c.text, 90) : "",
+          image: c.kind === "photo" ? fileUrl(c.path) : "none",
+        },
+        position: { x: c.x ?? 0, y: c.y ?? 0 },
+        classes: `card ${c.kind}`,
+      });
+      for (const eid of c.entities) {
+        els.push({ group: "edges", data: { id: `cl${c.id}-${eid}`, source: `c${c.id}`, target: `e${eid}` }, classes: "pin" });
+      }
+    }
+    return els;
+  }
+
+  /** Rebuild the graph from the store, keeping the camera and the selection. */
+  function sync() {
+    if (!cy) return;
+    syncing = true;
+    const pan = { ...cy.pan() };
+    const zoom = cy.zoom();
+    cy.batch(() => {
+      cy.elements().remove();
+      cy.add(elements());
+    });
+    placeMissing();
+    for (const s of app.selection) cy.getElementById(idOf(s)).select();
+    const slug = app.caseInfo?.slug ?? "";
+    if (slug !== lastCase) { lastCase = slug; userMoved = false; fitted = false; }
+    // Fit once when a case's graph first appears; after that the camera stays put.
+    if (!fitted && app.graph.entities.length && box.clientWidth > 50) { fitView(); fitted = true; }
+    else cy.viewport({ zoom, pan });
+    syncing = false;
+  }
+
+  /** Nodes with no saved position: new entities around the centre, cards next to their first node. */
+  function placeMissing() {
+    const moved: Position[] = [];
+    const ext = cy.extent();
+    const centre = { x: (ext.x1 + ext.x2) / 2, y: (ext.y1 + ext.y2) / 2 };
+    let i = 0;
+    for (const e of app.graph.entities) {
+      if (e.x !== null && e.y !== null) continue;
+      const a = i++ * 2.4;
+      const p = { x: centre.x + Math.cos(a) * (60 + i * 12), y: centre.y + Math.sin(a) * (60 + i * 12) };
+      cy.getElementById(`e${e.id}`).position(p);
+      moved.push({ kind: "entity", id: e.id, ...p });
+    }
+    for (const c of app.graph.cards) {
+      if (!c.entities.length || (c.x !== null && c.y !== null)) continue;
+      const anchor = cy.getElementById(`e${c.entities[0]}`);
+      const siblings = app.graph.cards.filter((o) => o.entities.includes(c.entities[0])).indexOf(c);
+      // Put the card on the side of the node that faces away from its neighbours.
+      const a = anchor.position();
+      const nb = anchor.neighborhood("node.entity").nodes();
+      let dx = 1, dy = -0.4;
+      if (nb.length) {
+        const cx = nb.toArray().reduce((t: number, n) => t + (n as NodeSingular).position("x"), 0) / nb.length;
+        const cyy = nb.toArray().reduce((t: number, n) => t + (n as NodeSingular).position("y"), 0) / nb.length;
+        const len = Math.hypot(a.x - cx, a.y - cyy) || 1;
+        dx = (a.x - cx) / len; dy = (a.y - cyy) / len;
+      }
+      const p = { x: a.x + dx * 130 + siblings * 30, y: a.y + dy * 110 + siblings * 85 };
+      cy.getElementById(`c${c.id}`).position(p);
+      moved.push({ kind: "card", id: c.id, ...p });
+    }
+    if (moved.length) {
+      for (const m of moved) {
+        const t = m.kind === "entity" ? entityById(m.id) : cardById(m.id);
+        if (t) { t.x = m.x; t.y = m.y; }
+      }
+      api.savePositions(moved);
+    }
+  }
+
+  /** Fit everything in view, but never zoom in past 1.4x (a small graph would fill the screen). */
+  function fitView() {
+    cy.fit(undefined, 40);
+    if (cy.zoom() > 1.4) cy.zoom({ level: 1.4, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+    if (cy.zoom() >= 1.4) cy.center();
+  }
+
+  const idOf = (s: Sel) => (s.kind === "entity" ? `e${s.id}` : s.kind === "link" ? `l${s.id}` : `c${s.id}`);
+  function selOf(id: string): Sel | null {
+    if (id.startsWith("cl")) return null;
+    const n = Number(id.slice(1));
+    return id[0] === "e" ? { kind: "entity", id: n } : id[0] === "l" ? { kind: "link", id: n } : { kind: "card", id: n };
+  }
+
+  function savePositionsOf(nodes: cytoscape.NodeCollection) {
+    const ps: Position[] = [];
+    nodes.forEach((n) => {
+      const s = selOf(n.id());
+      if (!s || s.kind === "link") return;
+      const p = n.position();
+      ps.push({ kind: s.kind, id: s.id, x: p.x, y: p.y });
+      const t = s.kind === "entity" ? entityById(s.id) : cardById(s.id);
+      if (t) { t.x = p.x; t.y = p.y; }
+    });
+    if (ps.length) api.savePositions(ps);
+  }
+
+  export function openForm(rendered?: { x: number; y: number }) {
+    const r = rendered ?? { x: box.clientWidth / 2, y: box.clientHeight / 2 };
+    const pan = cy.pan(), z = cy.zoom();
+    form = { sx: r.x, sy: r.y, x: (r.x - pan.x) / z, y: (r.y - pan.y) / z };
+    fValue = "";
+    fType = "Domain";
+    fTypeTouched = false;
+    setTimeout(() => valueInput?.focus(), 0);
+  }
+
+  async function submitForm() {
+    if (!form) return;
+    const f = form;
+    const e = await act(() => api.entityUpsert({ type: fType, value: fValue, x: f.x, y: f.y }));
+    if (e) {
+      form = null;
+      app.selection = [{ kind: "entity", id: e.id }];
+    }
+  }
+
+  export async function linkSelected() {
+    const ents = app.selection.filter((s) => s.kind === "entity");
+    if (ents.length !== 2) return toast("Select exactly two nodes: first the source, then the target", true);
+    const l = await act(() => api.linkUpsert({ src: ents[0].id, dst: ents[1].id, type: "Relationship" }), "Link created");
+    if (l) app.selection = [{ kind: "link", id: l.id }];
+  }
+
+  export async function deleteSelected() {
+    if (!app.selection.length) return;
+    const n = app.selection.length;
+    if (n > 1 && !(await ask(`Delete ${n} selected items?`))) return;
+    if (n === 1 && app.selection[0].kind === "entity") {
+      const id = app.selection[0].id;
+      const links = app.graph.links.filter((l) => l.src === id || l.dst === id).length;
+      const ev = app.graph.cards.filter((c) => c.entities.includes(id)).length;
+      if ((links || ev) && !(await ask(`Delete ${nameOf(id)}? It has ${plural(links, "link")} and ${plural(ev, "photo or note")} linked to it.`))) return;
+    }
+    await act(async () => {
+      for (const s of app.selection) {
+        if (s.kind === "entity") await api.entityDelete(s.id);
+        else if (s.kind === "link") await api.linkDelete(s.id);
+        else {
+          // On the graph, deleting a card only unpins it. Delete it for good in the right panel.
+          const c = cardById(s.id);
+          for (const eid of c?.entities ?? []) await api.cardLink(s.id, eid, false);
+        }
+      }
+    }, "Deleted");
+    app.selection = [];
+  }
+
+  function runLayout() {
+    const nodes = cy.nodes(".entity");
+    const lay = cy.elements().not(".card, .pin").layout({
+      name: layoutName,
+      animate: false,
+      fit: false,
+      padding: 40,
+      nodeDimensionsIncludeLabels: true,
+      // Leave room for the photo and note cards that sit next to nodes.
+      idealEdgeLength: () => 170,
+      nodeRepulsion: () => 400000,
+      nodeOverlap: 40,
+      spacingFactor: layoutName === "cose" ? undefined : 1.6,
+    } as cytoscape.LayoutOptions);
+    lay.one("layoutstop", () => {
+      // Cards follow their node.
+      app.graph.cards.forEach((c) => { c.x = null; c.y = null; });
+      savePositionsOf(nodes);
+      sync();
+      fitView();
+    });
+    lay.run();
+  }
+
+  /** Node under a point given in window coordinates, or null. */
+  function entityAt(clientX: number, clientY: number): number | null {
+    const rect = box.getBoundingClientRect();
+    const x = clientX - rect.left, y = clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
+    const hit = cy.nodes(".entity").filter((n) => {
+      const b = n.renderedBoundingBox({ includeLabels: true });
+      return x >= b.x1 - 6 && x <= b.x2 + 6 && y >= b.y1 - 6 && y <= b.y2 + 6;
+    });
+    return hit.length ? Number(hit[0].id().slice(1)) : null;
+  }
+
+  // A photo or note dragged from the right panel (see RightPanel.pointerDown).
+  async function onCardDrop(ev: Event) {
+    const { id, x, y } = (ev as CustomEvent<{ id: number; x: number; y: number }>).detail;
+    const rect = box.getBoundingClientRect();
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return;
+    const eid = entityAt(x, y);
+    if (eid === null) return toast("Drop it on a node to link it", true);
+    await act(() => api.cardLink(id, eid, true), `Linked to ${nameOf(eid)}`);
+  }
+  $effect(() => {
+    const d = app.dragCard;
+    dropHint = !!d && !!box && (() => {
+      const r = box.getBoundingClientRect();
+      return d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom;
+    })();
+  });
+
+
+  function onKey(ev: KeyboardEvent) {
+    if (app.ask) return;
+    const t = ev.target as HTMLElement;
+    if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); deleteSelected(); }
+    else if (ev.key === "a") { ev.preventDefault(); openForm(); }
+    else if (ev.key === "l") linkSelected();
+    else if (ev.key === "f") fitView();
+    else if (ev.key === "Escape") { form = null; cy.elements().unselect(); }
+  }
+
+  onMount(() => {
+    cy = cytoscape({
+      container: box,
+      wheelSensitivity: 0.3,
+      minZoom: 0.1,
+      maxZoom: 4,
+      boxSelectionEnabled: true,
+      selectionType: "single",
+      style: [
+        {
+          selector: "node.entity",
+          style: {
+            "z-index": 10,
+            "background-color": "#ffffff",
+            "border-width": 2,
+            "border-color": "data(color)",
+            width: 26,
+            height: 26,
+            label: "data(label)",
+            "font-size": 11,
+            color: "#111",
+            "text-valign": "bottom",
+            "text-margin-y": 4,
+            "text-background-color": "#ffffff",
+            "text-background-opacity": 0.85,
+            "text-background-padding": "1px",
+          },
+        },
+        { selector: "node.entity.low", style: { "border-style": "dashed" } },
+        {
+          selector: "edge.link",
+          style: {
+            width: 1.2,
+            "line-color": "#888",
+            "target-arrow-color": "#888",
+            "target-arrow-shape": "triangle",
+            "arrow-scale": 0.8,
+            "curve-style": "bezier",
+            label: "data(label)",
+            "font-size": 9,
+            color: "#555",
+            "text-rotation": "autorotate",
+            "text-background-color": "#fff",
+            "text-background-opacity": 1,
+          },
+        },
+        {
+          selector: "node.photo",
+          style: {
+            "z-index": 1,
+            shape: "rectangle",
+            width: 96,
+            height: 68,
+            "background-color": "#eee",
+            "background-image": "data(image)",
+            "background-fit": "cover",
+            "background-image-crossorigin": "null" as any,
+            "border-width": 1,
+            "border-color": "#999",
+          },
+        },
+        {
+          selector: "node.note",
+          style: {
+            "z-index": 1,
+            shape: "rectangle",
+            width: 120,
+            height: 64,
+            "background-color": "#fff8c5",
+            "border-width": 1,
+            "border-color": "#d4c56a",
+            label: "data(label)",
+            "font-size": 9,
+            color: "#222",
+            "text-wrap": "wrap",
+            "text-max-width": "112px",
+            "text-valign": "center",
+            "text-halign": "center",
+          },
+        },
+        {
+          selector: "edge.pin",
+          style: { width: 1, "line-color": "#c46b4a", "line-style": "dashed", "curve-style": "straight" },
+        },
+        { selector: "node:selected", style: { "border-width": 3, "border-color": "#111", "overlay-opacity": 0 } },
+        { selector: "edge:selected", style: { width: 2.5, "line-color": "#111", "target-arrow-color": "#111" } },
+      ],
+    });
+
+    cy.on("select unselect", () => {
+      if (syncing) return;
+      const now = new Set(cy.$(":selected").map((el) => el.id()));
+      // Keep the click order: old ones that are still selected, then new ones.
+      const kept = app.selection.filter((s) => now.has(idOf(s)));
+      const keptIds = new Set(kept.map(idOf));
+      const added = [...now].filter((id) => !keptIds.has(id)).map(selOf).filter((s): s is Sel => !!s);
+      app.selection = [...kept, ...added];
+    });
+    cy.on("dbltap", (ev) => {
+      if (ev.target === cy) openForm(ev.renderedPosition);
+      else if (ev.target.hasClass?.("photo")) app.viewerCard = Number(ev.target.id().slice(1));
+    });
+    cy.on("tap", (ev) => { if (ev.target === cy) form = null; });
+    cy.on("dragfree", "node", (ev) => {
+      const sel = cy.$("node:selected");
+      savePositionsOf(sel.contains(ev.target) ? sel : ev.target);
+    });
+    cy.on("mouseover", "node, edge.link", (ev) => {
+      const s = selOf(ev.target.id());
+      if (!s) return;
+      const p = ev.renderedPosition ?? (ev.target as NodeSingular).renderedPosition();
+      hover = { sel: s, x: p.x, y: p.y };
+    });
+    cy.on("mouseout", "node, edge", () => (hover = null));
+    cy.on("pan zoom drag", () => (hover = null));
+
+    sync();
+    if (app.graph.entities.length) fitView();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mnemo-card-drop", onCardDrop);
+    // Tiling window managers (Hyprland, Sway, i3) resize the window after it opens:
+    // fit the graph once the panel has its real size.
+    const touched = () => (userMoved = true);
+    box.addEventListener("wheel", touched, { passive: true });
+    box.addEventListener("pointerdown", touched);
+    const ro = new ResizeObserver(() => {
+      cy.resize();
+      if (!userMoved && box.clientWidth > 50 && app.graph.entities.length) fitView();
+    });
+    ro.observe(box);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mnemo-card-drop", onCardDrop);
+      ro.disconnect();
+      cy.destroy();
+    };
+  });
+
+  // Re-sync whenever the graph data or the selection changes from outside.
+  $effect(() => {
+    void app.graph;
+    untrack(() => { if (cy) sync(); });
+  });
+  $effect(() => {
+    const want = new Set(app.selection.map(idOf));
+    if (!cy) return;
+    untrack(() => applySelection(want));
+  });
+  function applySelection(want: Set<string>) {
+    syncing = true;
+    cy.elements().forEach((el) => {
+      if (want.has(el.id()) && !el.selected()) el.select();
+      else if (!want.has(el.id()) && el.selected()) el.unselect();
+    });
+    syncing = false;
+  }
+
+  const hoverEntity = $derived(hover?.sel.kind === "entity" ? entityById(hover.sel.id) : undefined);
+  const hoverLink = $derived(hover?.sel.kind === "link" ? app.graph.links.find((l) => l.id === hover!.sel.id) : undefined);
+  const hoverCard = $derived(hover?.sel.kind === "card" ? cardById(hover.sel.id) : undefined);
+  const hoverCards = $derived(hoverEntity ? app.graph.cards.filter((c) => c.entities.includes(hoverEntity.id)) : []);
+  const hoverDegree = $derived(hoverEntity ? app.graph.links.filter((l) => l.src === hoverEntity.id || l.dst === hoverEntity.id).length : 0);
+</script>
+
+<div class="wrap">
+  <div class="toolbar">
+    <button onclick={() => openForm()} title="Add node (A, or double-click the graph)">Add node</button>
+    <button onclick={linkSelected} title="Link two selected nodes, first → second (L)">Link</button>
+    <button onclick={deleteSelected} title="Delete selected (Del)">Delete</button>
+    <span class="sep"></span>
+    <select bind:value={layoutName} style="width:auto">
+      <option value="cose">Force</option>
+      <option value="breadthfirst">Tree</option>
+      <option value="concentric">Concentric</option>
+      <option value="circle">Circle</option>
+      <option value="grid">Grid</option>
+    </select>
+    <button onclick={runLayout}>Arrange</button>
+    <button onclick={() => fitView()} title="Fit (F)">Fit</button>
+  </div>
+
+  <div
+    class="cy"
+    class:drop={dropHint}
+    bind:this={box}
+    role="application"
+    onpointerleave={() => (hover = null)}
+  ></div>
+
+  {#if !app.graph.entities.length}
+    <div class="empty muted">
+      Double-click the graph or press <kbd>A</kbd> to add the first node.<br />
+      Paste a screenshot with <kbd>Ctrl</kbd>+<kbd>V</kbd>; it lands in the right panel.
+    </div>
+  {/if}
+
+  {#if form}
+    <form
+      class="nodeform"
+      style="left:{Math.min(form.sx, box.clientWidth - 260)}px; top:{Math.min(form.sy, box.clientHeight - 120)}px"
+      onsubmit={(e) => { e.preventDefault(); submitForm(); }}
+    >
+      <div class="row">
+        <select bind:value={fType} style="width:120px" onchange={() => (fTypeTouched = true)}>
+          {#each ENTITY_TYPES as t}<option>{t}</option>{/each}
+        </select>
+        <input
+          bind:this={valueInput}
+          bind:value={fValue}
+          placeholder="example.org"
+          oninput={() => { if (!fTypeTouched) fType = guessType(fValue) ?? fType; }}
+        />
+      </div>
+      <div class="row" style="margin-top:6px; justify-content:flex-end">
+        <button type="button" class="ghost" onclick={() => (form = null)}>Cancel</button>
+        <button type="submit" class="primary">Add node</button>
+      </div>
+    </form>
+  {/if}
+
+  {#if hover && !app.ask && !app.dragCard && (hoverEntity || hoverLink || hoverCard)}
+    <div class="hover" style="left:{hover.x + 16}px; top:{hover.y + 12}px">
+      {#if hoverEntity}
+        <div class="htype" style="color:{typeColor(hoverEntity.type)}">{hoverEntity.type}</div>
+        <div class="hval">{hoverEntity.value}</div>
+        {#if hoverEntity.label}<div>{hoverEntity.label}</div>{/if}
+        <div class="muted">
+          {plural(hoverDegree, "link")}{hoverEntity.confidence ? ` · confidence ${hoverEntity.confidence}` : ""} · added {hoverEntity.created_utc}
+        </div>
+        {#each Object.entries(hoverEntity.attrs) as [k, v]}
+          <div><span class="muted">{k}:</span> {v}</div>
+        {/each}
+        {#if hoverEntity.notes}<div class="hnotes">{hoverEntity.notes}</div>{/if}
+        {#if hoverCards.length}
+          <div class="hcards">
+            {#each hoverCards as c (c.id)}
+              {#if c.kind === "photo"}<img src={fileUrl(c.path)} alt="" />
+              {:else}<div class="hnote">{truncate(c.text, 120)}</div>{/if}
+            {/each}
+          </div>
+        {/if}
+      {:else if hoverLink}
+        <div class="htype">{hoverLink.type}</div>
+        <div>{nameOf(hoverLink.src)} → {nameOf(hoverLink.dst)}</div>
+        {#if hoverLink.label}<div>{hoverLink.label}</div>{/if}
+        {#if hoverLink.datetime_utc}<div class="muted">{hoverLink.datetime_utc}</div>{/if}
+      {:else if hoverCard}
+        {#if hoverCard.kind === "photo"}
+          <img class="big" src={fileUrl(hoverCard.path)} alt="" />
+          <div class="muted mono">{hoverCard.sha256.slice(0, 16)}… · {hoverCard.captured_utc}</div>
+          {#if hoverCard.text}<div>{hoverCard.text}</div>{/if}
+        {:else}
+          <div class="hnotes">{hoverCard.text}</div>
+        {/if}
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; white-space: nowrap; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line);
+    background: #fff; flex: none;
+  }
+  .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+  .cy { flex: 1; min-height: 0; background: #fff; }
+  .cy.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  .empty { position: absolute; top: 45%; width: 100%; text-align: center; pointer-events: none; line-height: 2; }
+  .nodeform {
+    position: absolute; z-index: 10; width: 250px; background: #fff; border: 1px solid var(--line-strong);
+    border-radius: 6px; padding: 8px; margin-top: 36px;
+  }
+  .hover {
+    position: absolute; z-index: 20; pointer-events: none; max-width: 300px; background: #fff;
+    border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px; margin-top: 36px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); line-height: 1.5;
+  }
+  .htype { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .hval { font-weight: 600; word-break: break-all; }
+  .hnotes { white-space: pre-wrap; margin-top: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .hcards { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .hcards img { height: 54px; border: 1px solid var(--line); }
+  .hnote { background: var(--note); padding: 3px 5px; font-size: 11px; max-width: 130px; }
+  .big { max-width: 280px; max-height: 200px; display: block; margin-bottom: 4px; }
+</style>

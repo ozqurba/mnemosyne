@@ -1,0 +1,28 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+/// WebKitGTK settings that keep the window from staying blank or flickering on
+/// some Wayland compositors (Hyprland, Sway) and GPU drivers (NVIDIA).
+/// A value the user already set always wins.
+fn linux_display_defaults() {
+    #[cfg(target_os = "linux")]
+    {
+        let set = |k: &str, v: &str| {
+            if std::env::var_os(k).is_none() {
+                std::env::set_var(k, v);
+            }
+        };
+        // The DMA-BUF renderer is the usual cause of blank or white windows.
+        set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        // Prefer Wayland, fall back to X11 (XWayland, GNOME on Xorg, i3, XFCE…).
+        set("GDK_BACKEND", "wayland,x11");
+        if std::path::Path::new("/proc/driver/nvidia").exists() {
+            set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+            set("__NV_DISABLE_EXPLICIT_SYNC", "1");
+        }
+    }
+}
+
+fn main() {
+    linux_display_defaults();
+    mnemosyne_lib::run()
+}
