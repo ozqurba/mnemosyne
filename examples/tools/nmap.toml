@@ -4,3 +4,6 @@ takes = ["IP", "Host", "Domain"]
 command = ["nmap", "-sV", "--top-ports", "100", "-T4", "-oX", "-", "{value}"]
 output = "nmap-xml"
 about = "Open ports and service versions (top 100 TCP ports)"
+sends = "the target itself: an active scan from your IP"
+install = "Linux: sudo dnf/apt install nmap · macOS: brew install nmap · Windows: nmap.org/download"
+homepage = "https://nmap.org"

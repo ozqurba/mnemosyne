@@ -1,0 +1,11 @@
+# Look-alike domains that are registered: typos, swapped letters, other endings.
+# For phishing: who registered examp1e.org? Queries DNS for each candidate.
+name = "dnstwist"
+takes = ["Domain"]
+command = ["dnstwist", "--registered", "--format", "list", "{value}"]
+output = "text"
+link = "look-alike"
+about = "Registered look-alike domains (phishing, typosquatting)"
+sends = "DNS servers, for every look-alike name"
+install = "pipx install dnstwist · Linux: sudo dnf/apt install dnstwist · macOS: brew install dnstwist"
+homepage = "https://github.com/elceef/dnstwist"

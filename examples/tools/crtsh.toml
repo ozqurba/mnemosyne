@@ -1,7 +1,10 @@
-# Names from certificate transparency logs (crt.sh). Needs only curl.
+# Names from certificate transparency logs (crt.sh). Needs only curl. Sends the domain to crt.sh.
 name = "crt.sh"
 takes = ["Domain"]
 command = ["curl", "-s", "--max-time", "60", "https://crt.sh/?output=json&q=%25.{value}"]
 output = "text"
 link = "in certificate"
-about = "Host names seen in TLS certificates"
+about = "Host names seen in TLS certificates (asks crt.sh)"
+sends = "crt.sh"
+install = "curl comes with Linux, macOS and Windows 10+"
+homepage = "https://crt.sh"

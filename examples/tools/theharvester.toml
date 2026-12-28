@@ -1,0 +1,11 @@
+# Emails, host names and IPs from public sources: https://github.com/laramies/theHarvester
+# Sends the domain to each source listed after -b.
+name = "theHarvester"
+takes = ["Domain"]
+command = ["theHarvester", "-d", "{value}", "-b", "crtsh,duckduckgo,hackertarget,otx,rapiddns,urlscan"]
+output = "text"
+link = "found by theHarvester"
+about = "Emails, hosts and IPs for a domain from search engines and public sources"
+sends = "search engines and public sources (crt.sh, DuckDuckGo, HackerTarget, OTX, RapidDNS, urlscan.io)"
+install = "pipx install git+https://github.com/laramies/theHarvester · Kali: sudo apt install theharvester"
+homepage = "https://github.com/laramies/theHarvester"

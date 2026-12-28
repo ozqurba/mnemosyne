@@ -1,0 +1,15 @@
+# Is there a website, and what runs it: https://github.com/projectdiscovery/httpx
+# Connects to the site from your IP. (The Python "httpx" command is a different program.)
+name = "httpx"
+takes = ["Domain", "Host", "URL", "IP"]
+command = ["httpx", "-u", "{value}", "-silent", "-json", "-title", "-sc", "-td", "-ip", "-server", "-fr", "-nc"]
+output = "json-fields"
+fields = ["status_code", "title", "webserver", "tech", "cdn_name", "final_url"]
+nodes = { url = "URL", a = "IP" }
+link = "web"
+about = "Web server, page title, status, technologies and IPs"
+sends = "the target itself: it connects from your IP"
+check = ["-version"]
+check_output = "projectdiscovery"
+install = "go install -v github.com/projectdiscovery/httpx/cmd/httpx@latest, or a release from GitHub"
+homepage = "https://github.com/projectdiscovery/httpx"

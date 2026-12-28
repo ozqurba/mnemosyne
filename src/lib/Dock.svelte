@@ -3,7 +3,7 @@
   import Terminal from "./Terminal.svelte";
   import Timeline from "./Timeline.svelte";
   import { api, errText, batchUseful } from "./api";
-  import { app, toast, type Run } from "./state.svelte";
+  import { app, plural, toast, type Run } from "./state.svelte";
 
   let terms = $state<{ key: number; title: string }[]>([]);
   let nextKey = 1;
@@ -133,7 +133,7 @@
               {:else if run.batch && !batchUseful(run.batch)}
                 <span class="muted">Nothing new found</span>
               {:else if run.batch}
-                <button class="primary" onclick={() => (app.preview = run.batch)}>Review {run.batch.entities.length} nodes</button>
+                <button class="primary" onclick={() => (app.preview = run.batch)}>Review {plural(run.batch.entities.length, "node")}</button>
               {/if}
             </div>
             <div class="out mono" bind:this={logBox}>

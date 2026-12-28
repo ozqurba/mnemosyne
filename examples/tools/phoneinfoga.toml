@@ -1,0 +1,25 @@
+# Country, carrier and number formats of a phone number: https://github.com/sundowndev/phoneinfoga
+name = "PhoneInfoga"
+takes = ["Phone"]
+command = ["phoneinfoga", "scan", "-n", "{value}"]
+output = "lines"
+about = "Country, carrier and line type of a phone number"
+sends = "nothing for the basic scan"
+install = "A release from github.com/sundowndev/phoneinfoga/releases · macOS: brew install phoneinfoga"
+homepage = "https://github.com/sundowndev/phoneinfoga"
+
+[[lines]]
+pattern = '^\s*Country:\s*(?P<country>\S.*)$'
+type = "this"
+
+[[lines]]
+pattern = '^\s*Carrier:\s*(?P<carrier>\S.*)$'
+type = "this"
+
+[[lines]]
+pattern = '^\s*(?:Line type|Number type):\s*(?P<line_type>\S.*)$'
+type = "this"
+
+[[lines]]
+pattern = '^\s*E164:\s*(?P<e164>\S.*)$'
+type = "this"

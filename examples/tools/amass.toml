@@ -1,0 +1,11 @@
+# Subdomains from many passive sources: https://github.com/owasp-amass/amass
+# Takes several minutes. Sends the domain to its sources.
+name = "amass"
+takes = ["Domain"]
+command = ["amass", "enum", "-passive", "-d", "{value}"]
+output = "text"
+link = "subdomain (amass)"
+about = "Subdomains from passive sources (slow, thorough)"
+sends = "many public sources"
+install = "Linux/macOS: brew install amass · go install -v github.com/owasp-amass/amass/v4/...@master · Kali: sudo apt install amass"
+homepage = "https://github.com/owasp-amass/amass"

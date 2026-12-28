@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ToolLibrary from "./ToolLibrary.svelte";
   import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
   import { untrack } from "svelte";
   import { app, act, ask, entityById, cardById, nameOf, toast } from "./state.svelte";
@@ -8,6 +9,7 @@
   // ---- tools ----
   let tools = $state<ToolInfo[]>([]);
   const loadTools = () => api.tools().then((t) => (tools = t)).catch(() => {});
+  let showLibrary = $state(false);
   // Re-read on every node change: tool files can be added or edited while the app runs.
   $effect(() => {
     void entity?.id;
@@ -276,7 +278,7 @@
       {#if canCapture && ["URL", "Domain", "Host"].includes(entity.type)}
         <button class="capture" title="Open the page and keep a picture and the HTML as evidence" onclick={() => openCapture(entity)}>Capture page</button>
       {/if}
-      <button class="ghost small muted" title="Add your own tool: one small .toml file per tool" onclick={() => api.toolsFolder().catch((x) => toast(errText(x), true))}>+ Your tools</button>
+      <button class="ghost small muted" title="Ready-made tools to add, or write your own" onclick={() => (showLibrary = true)}>+ More tools</button>
     </div>
 
     <h3>Links ({entLinks.length})</h3>
@@ -441,6 +443,10 @@
   <datalist id="types">{#each ENTITY_TYPES as t}<option value={t}></option>{/each}</datalist>
   <datalist id="ltypes">{#each LINK_TYPES as t}<option value={t}></option>{/each}</datalist>
 </div>
+
+{#if showLibrary}
+  <ToolLibrary onclose={() => { showLibrary = false; loadTools(); }} onadded={loadTools} />
+{/if}
 
 <style>
   .lp { padding: 8px 12px 24px; }

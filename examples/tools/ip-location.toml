@@ -1,8 +1,13 @@
-# Where an IP address is, roughly, from ipinfo.io. The address is sent to ipinfo.io.
-# Copy ip-location.py next to this file. Adds lat, lon, city, country and org fields,
-# so the IP shows on the map (M).
+# Where an IP address is, roughly, from ipinfo.io. Needs only curl. Sends the IP to ipinfo.io.
+# The loc field ("52.37,4.89") puts the IP on the map (M).
 name = "IP location"
 takes = ["IP"]
-command = ["python3", "~/.config/mnemosyne/tools/ip-location.py", "{value}"]
-output = "json"
-about = "City-level location of an IP from ipinfo.io (sends the IP there)"
+command = ["curl", "-s", "--max-time", "30", "https://ipinfo.io/{value}/json"]
+output = "json-fields"
+fields = ["city", "region", "country", "loc", "org", "timezone"]
+nodes = { hostname = "Host" }
+link = "hostname"
+about = "City, country, network and map position of an IP (asks ipinfo.io)"
+sends = "ipinfo.io"
+install = "curl comes with Linux, macOS and Windows 10+"
+homepage = "https://ipinfo.io"

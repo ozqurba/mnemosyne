@@ -1,7 +1,8 @@
 # Your own script: it prints Mnemosyne JSON, so it can add any nodes and links.
-# Copy my-lookup.py next to this file (or anywhere) and point command at it.
+# my-lookup.py sits next to this file; {tools} is this folder.
 name = "my lookup"
 takes = ["Domain", "Email"]
-command = ["python3", "~/.config/mnemosyne/tools/my-lookup.py", "{value}"]
+command = ["python3", "{tools}/my-lookup.py", "{value}"]
 output = "json"
-about = "Example script that prints Mnemosyne JSON"
+about = "Example script that prints Mnemosyne JSON: copy it to start your own"
+install = "Python 3: python.org, or your system's package manager"

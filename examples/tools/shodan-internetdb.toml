@@ -1,0 +1,13 @@
+# Open ports, host names and known vulnerabilities of an IP from Shodan's free InternetDB.
+# Needs only curl, no account. Sends the IP to Shodan; nothing touches the IP itself.
+name = "Shodan InternetDB"
+takes = ["IP"]
+command = ["curl", "-s", "--max-time", "30", "https://internetdb.shodan.io/{value}"]
+output = "json-fields"
+fields = ["ports", "vulns", "cpes", "tags"]
+nodes = { hostnames = "Host" }
+link = "hostname (Shodan)"
+about = "Open ports, CVEs and names Shodan saw for an IP, without scanning it"
+sends = "Shodan"
+install = "curl comes with Linux, macOS and Windows 10+"
+homepage = "https://internetdb.shodan.io"

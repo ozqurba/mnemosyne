@@ -5,6 +5,9 @@ command = ["subfinder", "-d", "{value}", "-silent"]
 output = "lines"
 link = "subdomain"
 about = "Subdomains from passive sources"
+sends = "public sources (certificate logs, DNS datasets)"
+install = "go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest, or a release from GitHub"
+homepage = "https://github.com/projectdiscovery/subfinder"
 
 [[lines]]
 pattern = '^([a-zA-Z0-9_.-]+\.[a-zA-Z]{2,})$'

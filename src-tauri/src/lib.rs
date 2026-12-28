@@ -9,6 +9,7 @@ mod undo;
 mod capture;
 mod geo;
 mod platform;
+mod library;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -148,8 +149,8 @@ fn app_info() -> AppInfo {
 #[tauri::command]
 fn open_url(url: String) -> Res<()> {
     let home = env!("CARGO_PKG_REPOSITORY");
-    if !(url == home || url.starts_with(&format!("{home}/"))) {
-        return Err("Only the project's own pages open from here".into());
+    if !(url == home || url.starts_with(&format!("{home}/")) || library::is_homepage(&url)) {
+        return Err("Only the project's own pages and the library's tool pages open from here".into());
     }
     platform::open_url(&url)
 }
@@ -572,6 +573,16 @@ async fn capture_take(app: AppHandle, s: State<'_, AppState>, lookup: bool, save
     })
 }
 
+#[tauri::command]
+fn library_list() -> Vec<library::LibTool> {
+    library::list()
+}
+
+#[tauri::command]
+fn library_add(file: String, replace: bool) -> Res<()> {
+    library::add(&file, replace)
+}
+
 /// The user approved a tool file (as it is now).
 #[tauri::command]
 fn tool_trust(id: String) -> Res<()> {
@@ -646,7 +657,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

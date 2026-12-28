@@ -4,7 +4,7 @@
 //! name = "nmap"
 //! takes = ["IP", "Host", "Domain"]
 //! command = ["nmap", "-sV", "--top-ports", "100", "-oX", "-", "{value}"]
-//! output = "nmap-xml"          # text | lines | json | nmap-xml
+//! output = "nmap-xml"          # text | lines | json | json-fields | nmap-xml
 //! ```
 //!
 //! A file runs only after the user approved it; changing the file asks again.
@@ -41,12 +41,34 @@ pub struct ToolFile {
     /// For output = "lines": what to pick out of each line.
     #[serde(default)]
     pub lines: Vec<LineRule>,
+    /// For output = "json-fields": keys of the JSON answer ("ports", "a.b") put on the node as fields.
+    #[serde(default)]
+    pub fields: Vec<String>,
+    /// For output = "json-fields": keys whose values become new nodes, e.g. { hostnames = "Host" }.
+    #[serde(default)]
+    pub nodes: BTreeMap<String, String>,
+    /// How to install the program, shown when it is missing.
+    #[serde(default)]
+    pub install: String,
+    /// Who sees the value when it runs ("" nobody: it works on this computer).
+    #[serde(default)]
+    pub sends: String,
+    /// Arguments that make the program say what it is, and text that output must contain:
+    /// tells a tool from another program of the same name (httpx).
+    #[serde(default)]
+    pub check: Vec<String>,
+    #[serde(default)]
+    pub check_output: String,
+    /// The tool's own page.
+    #[serde(default)]
+    pub homepage: String,
 }
 
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct LineRule {
     /// Regex. The group named `value` (or else group 1) is the node; other named groups become fields.
+    /// With type = "this", every named group becomes a field of the node the tool ran on.
     pub pattern: String,
     #[serde(rename = "type")]
     pub kind: String,
@@ -58,7 +80,7 @@ fn default_output() -> String {
     "text".into()
 }
 
-const OUTPUTS: [&str; 4] = ["text", "lines", "json", "nmap-xml"];
+const OUTPUTS: [&str; 5] = ["text", "lines", "json", "json-fields", "nmap-xml"];
 
 pub const README: &str = "Mnemosyne tools folder
 
@@ -74,10 +96,20 @@ output:
   text      pick domains, IPs, emails, URLs, hashes... out of the output
   lines     your own regexes, one [[lines]] block each (pattern, type, link)
   json      the tool prints Mnemosyne JSON (same as mnemo push)
+  json-fields  any JSON object: fields = [\"ports\", \"org\"] go on the node,
+            nodes = { hostnames = \"Host\" } become new nodes
   nmap-xml  nmap -oX output: IPs, names, open ports and services
 
-Optional: about, file = \"*.json\" (read a file the tool writes instead of
-its output), link = \"label\" (link from the node to what was found; \"\" for none).
+In command, {value} is the node's value and {tools} this folder (for scripts
+kept next to their .toml file). A [[lines]] block with type = \"this\" puts its
+named groups on the node itself as fields.
+
+Optional: about, install (how to get the program), homepage, sends (who sees
+the value: a website, or the target itself), file = \"*.json\"
+(read a file the tool writes instead of its output), link = \"label\" (link
+from the node to what was found; \"\" for none).
+
+Ready-made files: \"+ Your tools\" in the left panel, then the library.
 
 A new or changed file asks for your OK before it runs. More examples:
 https://github.com/ozqurba/mnemosyne/tree/main/examples/tools
@@ -110,7 +142,7 @@ pub fn parse_file(text: &str) -> Result<ToolFile, String> {
     if t.takes.is_empty() {
         return Err("takes is empty".into());
     }
-    for k in t.takes.iter().chain(t.lines.iter().map(|r| &r.kind)) {
+    for k in t.takes.iter().chain(t.lines.iter().map(|r| &r.kind).filter(|k| *k != "this")).chain(t.nodes.values()) {
         if !KINDS.contains(&k.as_str()) {
             return Err(format!("unknown node type \"{k}\" (use one of: {})", KINDS.join(", ")));
         }
@@ -121,14 +153,22 @@ pub fn parse_file(text: &str) -> Result<ToolFile, String> {
     for r in &t.lines {
         Regex::new(&r.pattern).map_err(|e| format!("pattern {:?}: {e}", r.pattern))?;
     }
+    if t.output == "json-fields" && t.fields.is_empty() && t.nodes.is_empty() {
+        return Err("output = \"json-fields\" needs fields = [...] or nodes = { ... }".into());
+    }
     Ok(t)
 }
 
-/// `~/` at the start of a word means the home folder (there is no shell to do it).
-fn home(word: &str) -> String {
+/// `~/` at the start of a word means the home folder (there is no shell to do it);
+/// `{tools}` is the tools folder, wherever the system keeps it.
+pub fn home(word: &str) -> String {
+    let word = match dir() {
+        Some(d) if word.contains("{tools}") => word.replace("{tools}", &d.to_string_lossy()),
+        _ => word.to_string(),
+    };
     match (word.strip_prefix("~/"), dirs::home_dir()) {
         (Some(rest), Some(h)) => h.join(rest).to_string_lossy().to_string(),
-        _ => word.to_string(),
+        _ => word,
     }
 }
 
@@ -198,7 +238,7 @@ pub fn list() -> Vec<ToolInfo> {
             match fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| parse_file(&t)) {
                 Ok(t) => ToolInfo {
                     id: format!("x:{stem}"),
-                    available: which(&home(&t.command[0])).is_some(),
+                    available: which(&home(&t.command[0])).is_some_and(|p| crate::library::is_right_program(&p, &t)),
                     about: if t.about.is_empty() { display(&t.command) } else { t.about.clone() },
                     name: t.name.clone(),
                     accepts: t.takes.clone(),
@@ -286,6 +326,14 @@ pub fn read_output(t: &ToolFile, kind: &str, value: &str, text: &str, detail: &s
             for line in text.lines() {
                 for (re, r) in &rules {
                     for c in re.captures_iter(line) {
+                        if r.kind == "this" {
+                            for name in re.capture_names().flatten() {
+                                if let Some(m) = c.name(name).filter(|m| !m.as_str().trim().is_empty()) {
+                                    b.attr(&input, name, m.as_str().trim());
+                                }
+                            }
+                            continue;
+                        }
                         let v = c.name("value").or_else(|| c.get(1)).map(|m| m.as_str().trim()).unwrap_or("");
                         if v.is_empty() || key(&r.kind, v) == input {
                             continue;
@@ -328,12 +376,56 @@ pub fn read_output(t: &ToolFile, kind: &str, value: &str, text: &str, detail: &s
                 }
             }
         }
+        "json-fields" => {
+            let j: serde_json::Value = serde_json::from_str(text.trim())
+                .or_else(|_| text.lines().find(|l| l.trim_start().starts_with('{')).map(|l| serde_json::from_str(l.trim())).unwrap_or(Ok(serde_json::Value::Null)))
+                .map_err(|e| format!("The tool's answer is not JSON: {e}"))?;
+            for f in &t.fields {
+                if let Some(v) = json_at(&j, f).map(json_text).filter(|v| !v.is_empty()) {
+                    b.attr(&input, f.rsplit('.').next().unwrap_or(f), &v);
+                }
+            }
+            for (path, node_kind) in &t.nodes {
+                let vals: Vec<String> = match json_at(&j, path) {
+                    Some(serde_json::Value::Array(a)) => a.iter().map(json_text).collect(),
+                    Some(v) => vec![json_text(v)],
+                    None => vec![],
+                };
+                for v in vals.into_iter().filter(|v| !v.is_empty()) {
+                    if key(node_kind, &v) == input {
+                        continue;
+                    }
+                    let k = b.ent(node_kind, &v);
+                    if !default_link.is_empty() {
+                        b.link(&input, &k, "Relationship", &default_link);
+                    }
+                }
+            }
+        }
         "nmap-xml" => read_nmap(&mut b, &input, kind, value, text)?,
         o => return Err(format!("unknown output {o}")),
     }
     let pl = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
     b.notes.insert(0, format!("{}, {} found", pl(b.entities.len(), "node"), pl(b.links.len(), "link")));
     Ok(b)
+}
+
+/// `a.b.0` inside a JSON value.
+fn json_at<'a>(v: &'a serde_json::Value, path: &str) -> Option<&'a serde_json::Value> {
+    path.split('.').try_fold(v, |v, part| match v {
+        serde_json::Value::Array(a) => a.get(part.parse::<usize>().ok()?),
+        _ => v.get(part),
+    })
+}
+
+/// A JSON value as a field: text as it is, lists joined with ", ".
+fn json_text(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::String(s) => s.trim().to_string(),
+        serde_json::Value::Array(a) => a.iter().map(json_text).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "),
+        other => other.to_string(),
+    }
 }
 
 fn unescape(s: &str) -> String {
@@ -423,21 +515,8 @@ mod tests {
 
     #[test]
     fn examples_are_valid() {
-        for (n, t) in [
-            ("nmap", include_str!("../../examples/tools/nmap.toml")),
-            ("subfinder", include_str!("../../examples/tools/subfinder.toml")),
-            ("crtsh", include_str!("../../examples/tools/crtsh.toml")),
-            ("traceroute", include_str!("../../examples/tools/traceroute.toml")),
-            ("my-lookup", include_str!("../../examples/tools/my-lookup.toml")),
-            ("ip-location", include_str!("../../examples/tools/ip-location.toml")),
-        ] {
-            parse_file(t).unwrap_or_else(|e| panic!("{n}: {e}"));
-        }
-        let t = parse_file(include_str!("../../examples/tools/traceroute.toml")).unwrap();
-        let out = "traceroute to 192.0.2.9 (192.0.2.9), 30 hops max\n 1  192.168.1.1  0.512 ms\n 2  *\n 3  198.51.100.4  9.87 ms\n";
-        let b = read_output(&t, "IP", "192.0.2.9", out, "").unwrap();
-        assert_eq!(kinds(&b), vec!["IP|192.0.2.9", "IP|192.168.1.1", "IP|198.51.100.4"]);
-        assert_eq!(b.entities[2].attrs.get("hop").map(|s| s.as_str()), Some("3"));
+        // Every file in examples/tools is checked in library.rs.
+        assert!(parse_file(include_str!("../../examples/tools/nmap.toml")).is_ok());
     }
 
     #[test]
@@ -475,6 +554,35 @@ mod tests {
         let b = read_output(&t, "IP", "192.0.2.1", out, "").unwrap();
         assert_eq!(b.entities.len(), 1);
         assert_eq!(b.entities[0].attrs.get("lat").map(String::as_str), Some("52.37"));
+    }
+
+    #[test]
+    fn json_fields_and_this() {
+        let t = parse_file(include_str!("../../examples/tools/shodan-internetdb.toml")).unwrap();
+        let out = r#"{"ip":"192.0.2.1","ports":[22,443],"hostnames":["a.example.org","b.example.org"],"vulns":[],"cpes":["cpe:/a:openbsd:openssh"]}"#;
+        let b = read_output(&t, "IP", "192.0.2.1", out, "").unwrap();
+        assert_eq!(b.entities[0].attrs.get("ports").map(String::as_str), Some("22, 443"));
+        assert!(!b.entities[0].attrs.contains_key("vulns"));
+        let mut k = kinds(&b);
+        k.sort();
+        assert_eq!(k, vec!["Host|a.example.org", "Host|b.example.org", "IP|192.0.2.1"]);
+        assert_eq!(b.links.len(), 2);
+        // httpx prints one JSON line among other text.
+        let h = parse_file(include_str!("../../examples/tools/httpx.toml")).unwrap();
+        let out = "[INF] Current httpx version\n{\"url\":\"https://example.org\",\"title\":\"Example Domain\",\"status_code\":200,\"tech\":[\"Nginx\"],\"a\":[\"192.0.2.7\"]}\n";
+        let b = read_output(&h, "Domain", "example.org", out, "").unwrap();
+        assert_eq!(b.entities[0].attrs.get("title").map(String::as_str), Some("Example Domain"));
+        assert_eq!(b.entities[0].attrs.get("status_code").map(String::as_str), Some("200"));
+        let mut k = kinds(&b);
+        k.sort();
+        assert_eq!(k, vec!["Domain|example.org", "IP|192.0.2.7", "URL|https://example.org"]);
+        let p = parse_file(include_str!("../../examples/tools/phoneinfoga.toml")).unwrap();
+        let out = "Results for local\nCountry: TR\nCarrier: Turkcell\nE164: +905321234567\n";
+        let b = read_output(&p, "Phone", "+905321234567", out, "").unwrap();
+        assert_eq!(b.entities.len(), 1);
+        assert_eq!(b.entities[0].attrs.get("carrier").map(String::as_str), Some("Turkcell"));
+        assert!(parse_file("name='x'\ntakes=['IP']\ncommand=['x','{value}']\noutput='json-fields'").is_err());
+        assert!(home("{tools}/a.py").ends_with("a.py") && !home("{tools}/a.py").contains("{tools}"));
     }
 
     #[test]

@@ -135,10 +135,34 @@ nothing to use the recent output) and press **Send to graph**: domains, hosts, I
 ASNs, URLs, emails, hashes and wallets are picked out (defanged `hxxp`/`[.]` too) and shown in the
 same review window. If one node is selected, the new nodes can be linked to it.
 
+### Tool library
+
+**+ More tools** under *Run a tool* opens the library: ready-made tools, each with what it
+takes, what it finds, the exact command, **who sees the value** when it runs (a website, or
+the target itself for active tools), and whether its program is installed here (if not, how to
+install it). **Add** puts its button on nodes of those types.
+
+| Tool | Takes | Finds | Who sees the value |
+|---|---|---|---|
+| theHarvester | Domain | emails, hosts, IPs | search engines and public sources |
+| subfinder, amass | Domain | subdomains | public sources |
+| crt.sh | Domain | names in TLS certificates | crt.sh |
+| dnstwist | Domain | registered look-alike domains | DNS servers |
+| urlscan.io | Domain | IPs, URLs, hosts from public scans | urlscan.io |
+| httpx | Domain, Host, URL, IP | web server, title, status, technologies | the target |
+| Shodan InternetDB | IP | open ports, CVEs, names, without scanning | Shodan |
+| IP location | IP | city, country, network, map position | ipinfo.io |
+| nmap, traceroute | IP, Host, Domain | ports and services; route | the target |
+| PhoneInfoga | Phone | country, carrier, line type | nobody (basic scan) |
+
+crt.sh, urlscan.io, Shodan InternetDB and IP location need only `curl`. When another program
+has the same name (Python's `httpx`), the library says so and the button stays off. If you
+changed a file the library also has, it is left alone; **Replace** keeps yours as `.toml.old`.
+
 ### Your own tools
 
 Any command-line tool can get a button. Put one small `.toml` file per tool in
-`~/.config/mnemosyne/tools/` (**+ Your tools** in the left panel opens that folder):
+`~/.config/mnemosyne/tools/` (**Open tools folder** in the library):
 
 ```toml
 name = "nmap"
@@ -156,13 +180,19 @@ through a shell. `output` says how to read the result:
 | `text` | domains, hosts, IPs, emails, URLs, hashes… picked out of whatever it prints |
 | `lines` | your regexes, one `[[lines]]` block each with `pattern` and `type`; the group named `value` is the node, other named groups become fields |
 | `json` | Mnemosyne JSON, the same as `mnemo push`: for your own scripts |
+| `json-fields` | any JSON object: `fields = ["ports", "org"]` go on the node, `nodes = { hostnames = "Host" }` become new nodes; one JSON line among other output is found |
 | `nmap-xml` | `nmap -oX -`: IPs, PTR names, open ports, services, OS guess |
 
-Optional: `file = "*.json"` reads a file the tool writes into its run folder instead of what it
+In `command`, `{tools}` is the tools folder, for a script kept next to its `.toml` file. A
+`[[lines]]` block with `type = "this"` puts its named groups on the node itself as fields.
+
+Optional: `about`, `install` (how to get the program), `homepage`, `sends` (who sees the value),
+`check` and `check_output` (arguments that make the program name itself, and text its answer
+must contain), `file = "*.json"` reads a file the tool writes into its run folder instead of what it
 prints; `link = "label"` names the link from the node to what was found (`""` for none).
 A new or changed file asks for your OK, showing the full command, before it runs.
-Ready-made files: [examples/tools](examples/tools) (nmap, subfinder, crt.sh, traceroute,
-IP location, a Python script).
+The library's files are in [examples/tools](examples/tools), with a Python example
+(`my-lookup`) to start your own.
 
 ### Sending data from outside: `imports/` and `mnemo push`
 
@@ -224,8 +254,8 @@ OpenStreetMap (nominatim.openstreetmap.org) to find a street or building. Pick a
 field. **Place** sets a selected node by clicking the map. `Ctrl+Z` undoes either.
 
 **Street map** shows OpenStreetMap's map instead of the built-in one; openstreetmap.org then sees
-the area you look at. Mnemosyne remembers the choice. For IP addresses, the example tool
-`examples/tools/ip-location.toml` asks ipinfo.io and adds the fields (it sends the IP there).
+the area you look at. Mnemosyne remembers the choice. For IP addresses, **IP location** in the
+tool library asks ipinfo.io and adds the fields (it sends the IP there).
 
 Town names: [GeoNames](https://www.geonames.org) (CC BY 4.0), rebuilt with
 `scripts/make-places.py`. Borders: Natural Earth (public domain).
@@ -272,4 +302,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. **+ More tools** araç kütüphanesini açar: theHarvester, subfinder, amass, crt.sh, dnstwist, urlscan.io, httpx, Shodan InternetDB, IP location, nmap, traceroute ve PhoneInfoga. Her birinde komut, kurulu olup olmadığı, nasıl kurulacağı ve değeri kimin göreceği yazar; **Add** düğmesini ekler. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.

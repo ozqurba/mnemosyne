@@ -73,6 +73,25 @@ export const batchUseful = (b: Batch) =>
 export type AppInfo = { version: string; os: string; homepage: string; capture: boolean };
 export type UpdateInfo = { current: string; latest: string; url: string; newer: boolean };
 
+/** A ready-made tool file that comes with the app. */
+export type LibTool = {
+  file: string;
+  name: string;
+  takes: string[];
+  about: string;
+  command: string;
+  install: string;
+  homepage: string;
+  /** Who sees the value when it runs. */
+  sends: string;
+  /** Its program is found on this computer. */
+  installed: boolean;
+  /** Path of a different program of the same name, found instead. */
+  other_program: string;
+  /** "" not added, "same" added, "edited" a file of that name was changed. */
+  added: "" | "same" | "edited";
+};
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   updateCheck: () => invoke<UpdateInfo>("update_check"),
@@ -118,6 +137,8 @@ export const api = {
   tools: () => invoke<ToolInfo[]>("tools_list"),
   toolTrust: (id: string) => invoke<void>("tool_trust", { id }),
   toolsFolder: () => invoke<string>("tools_folder"),
+  library: () => invoke<LibTool[]>("library_list"),
+  libraryAdd: (file: string, replace = false) => invoke<void>("library_add", { file, replace }),
   textExtract: (text: string, tool: string, detail: string) =>
     invoke<Batch>("text_extract", { text, tool, detail }),
   importApply: (batch: Batch) => invoke<ImportResult>("import_apply", { batch }),

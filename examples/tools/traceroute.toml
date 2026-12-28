@@ -5,6 +5,8 @@ command = ["traceroute", "-n", "-q", "1", "-w", "2", "{value}"]
 output = "lines"
 link = "route hop"
 about = "Routers on the way to the target"
+sends = "the target itself, and routers on the way"
+install = "Linux: sudo dnf/apt install traceroute · macOS: built in"
 
 [[lines]]
 pattern = '^\s*(?P<hop>\d+)\s+(?P<value>\d{1,3}(?:\.\d{1,3}){3})\s+(?P<rtt>[\d.]+ ms)'

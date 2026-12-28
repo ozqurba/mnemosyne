@@ -1,0 +1,11 @@
+# Pages urlscan.io has scanned on a domain: their IPs, servers and links.
+# Needs only curl, no account. Sends the domain to urlscan.io.
+name = "urlscan.io"
+takes = ["Domain"]
+command = ["curl", "-s", "--max-time", "30", "https://urlscan.io/api/v1/search/?q=domain:{value}&size=20"]
+output = "text"
+link = "seen on urlscan.io"
+about = "IPs, URLs and hosts from public urlscan.io scans of a domain"
+sends = "urlscan.io"
+install = "curl comes with Linux, macOS and Windows 10+"
+homepage = "https://urlscan.io"
