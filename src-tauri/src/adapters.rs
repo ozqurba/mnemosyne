@@ -11,21 +11,32 @@ use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct ToolInfo {
-    pub id: &'static str,
-    pub name: &'static str,
+    pub id: String,
+    pub name: String,
     /// Node types this tool takes as input.
-    pub accepts: Vec<&'static str>,
+    pub accepts: Vec<String>,
     pub available: bool,
-    pub about: &'static str,
+    pub about: String,
+    /// Added by the user (a file in the tools folder).
+    pub custom: bool,
+    /// Custom tools: the user approved the file as it is now.
+    pub trusted: bool,
+    /// Custom tools: the command, shown before approving it.
+    pub command: String,
+    pub file: String,
+    /// Custom tools: why the file cannot be used.
+    pub error: String,
 }
 
 /// What to start: program, arguments, and where the tool writes its files.
 pub struct Plan {
     pub program: String,
     pub args: Vec<String>,
+    /// Shown in the run list.
+    pub name: String,
 }
 
-fn which(program: &str) -> Option<PathBuf> {
+pub fn which(program: &str) -> Option<PathBuf> {
     if program.contains('/') {
         let p = PathBuf::from(program);
         return p.exists().then_some(p);
@@ -42,15 +53,28 @@ fn which(program: &str) -> Option<PathBuf> {
 }
 
 pub fn tools() -> Vec<ToolInfo> {
-    let t = |id, name, accepts: Vec<&'static str>, about| ToolInfo { id, name, accepts, available: which(program_of(id)).is_some(), about };
-    vec![
+    let t = |id: &str, name: &str, accepts: Vec<&str>, about: &str| ToolInfo {
+        id: id.into(),
+        name: name.into(),
+        accepts: accepts.into_iter().map(String::from).collect(),
+        available: which(program_of(id)).is_some(),
+        about: about.into(),
+        custom: false,
+        trusted: true,
+        command: String::new(),
+        file: String::new(),
+        error: String::new(),
+    };
+    let mut v = vec![
         t("dig", "dig", vec!["Domain", "Host", "IP"], "DNS records: A, AAAA, MX, NS, TXT (or reverse DNS for an IP)"),
         t("whois", "whois", vec!["Domain", "Host", "IP"], "Registrar, dates, name servers; for an IP the network, ASN and owner"),
         t("sherlock", "Sherlock", vec!["Username"], "Accounts with this username on ~400 sites"),
         t("maigret", "Maigret", vec!["Username"], "Accounts with this username, with profile fields (top 500 sites)"),
         t("holehe", "Holehe", vec!["Email"], "Sites where this email is registered"),
         t("spiderfoot", "SpiderFoot", vec!["Domain", "Host", "IP", "Email", "Username"], "Passive SpiderFoot scan (slow: minutes)"),
-    ]
+    ];
+    v.extend(crate::custom::list());
+    v
 }
 
 fn program_of(id: &str) -> &'static str {
@@ -66,15 +90,18 @@ fn program_of(id: &str) -> &'static str {
 }
 
 pub fn plan(id: &str, kind: &str, value: &str) -> Result<Plan, String> {
-    let program = which(program_of(id))
-        .ok_or_else(|| format!("{id} is not installed or not in PATH"))?
-        .to_string_lossy()
-        .to_string();
     let v = value.trim();
     let v = if kind == "Username" { v.trim_start_matches('@') } else { v }.to_string();
     if v.starts_with('-') {
         return Err("A value starting with '-' would be read as an option".into());
     }
+    if id.starts_with("x:") {
+        return crate::custom::plan(id, &v);
+    }
+    let program = which(program_of(id))
+        .ok_or_else(|| format!("{id} is not installed or not in PATH"))?
+        .to_string_lossy()
+        .to_string();
     let s = |x: &str| x.to_string();
     let args: Vec<String> = match id {
         "dig" if kind == "IP" => vec![s("+noall"), s("+answer"), s("-x"), v],
@@ -92,12 +119,15 @@ pub fn plan(id: &str, kind: &str, value: &str) -> Result<Plan, String> {
         "spiderfoot" => vec![s("-s"), v, s("-u"), s("passive"), s("-o"), s("json"), s("-q")],
         _ => return Err(format!("Unknown tool {id}")),
     };
-    Ok(Plan { program, args })
+    Ok(Plan { program, args, name: id.into() })
 }
 
 /// Read a finished run. `dir` is the run's own folder (tool files land there),
 /// `stdout` is everything the tool printed.
 pub fn parse(id: &str, kind: &str, value: &str, dir: &Path, stdout: &str, detail: &str) -> Result<Batch, String> {
+    if id.starts_with("x:") {
+        return crate::custom::parse(id, kind, value, dir, stdout, detail);
+    }
     let mut b = Batch::new(id, detail);
     match id {
         "dig" => parse_dig(&mut b, kind, value, stdout),

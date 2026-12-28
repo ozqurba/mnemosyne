@@ -52,6 +52,38 @@ struct PushFile {
     links: Vec<PushLink>,
 }
 
+/// Mnemosyne JSON (the `mnemo push` format) into a batch. `tool` is used when the
+/// file names none.
+pub fn from_push_json(text: &str, tool: &str, detail: &str) -> Result<Batch, String> {
+    let p: PushFile = serde_json::from_str(text).map_err(|e| format!("Not Mnemosyne JSON: {e}"))?;
+    let tool = if !p.tool.is_empty() { p.tool.clone() } else if !tool.is_empty() { tool.into() } else { "push".into() };
+    let mut b = Batch::new(&tool, if p.detail.is_empty() { detail } else { &p.detail });
+    for n in &p.nodes {
+        let k = b.ent(&n.kind, &n.value);
+        if !n.label.is_empty() {
+            b.label(&k, &n.label);
+        }
+        for (a, v) in &n.attrs {
+            b.attr(&k, a, &v.as_str().map(String::from).unwrap_or_else(|| v.to_string()));
+        }
+    }
+    for l in &p.links {
+        for end in [&l.from, &l.to] {
+            let (t, v) = end.split_once('|').ok_or_else(|| format!("Link end \"{end}\" must be Type|value"))?;
+            b.ent(t, v);
+        }
+        let (fk, tk) = (norm(&l.from), norm(&l.to));
+        b.link(&fk, &tk, if l.kind.is_empty() { "Relationship" } else { &l.kind }, &l.label);
+        if let Some(x) = b.links.last_mut() {
+            if x.src == fk && x.dst == tk && x.datetime_utc.is_empty() {
+                x.datetime_utc = l.datetime_utc.clone();
+            }
+        }
+    }
+    b.notes.push(format!("{} nodes, {} links in {detail}", b.entities.len(), b.links.len()));
+    Ok(b)
+}
+
 /// Read one dropped file. `name` is its file name (some tools put the target in it).
 pub fn parse(name: &str, text: &str) -> Result<Batch, String> {
     // Pushed files are named <time>-<tool>-<original name>.
@@ -64,32 +96,7 @@ pub fn parse(name: &str, text: &str) -> Result<Batch, String> {
 
     // Mnemosyne JSON
     if trimmed.starts_with('{') && (text.contains("\"nodes\"") || text.contains("\"links\"")) {
-        if let Ok(p) = serde_json::from_str::<PushFile>(text) {
-            let tool = if !p.tool.is_empty() { p.tool } else if !tool_from_name.is_empty() { tool_from_name.into() } else { "push".into() };
-            let mut b = Batch::new(&tool, if p.detail.is_empty() { &detail } else { &p.detail });
-            for n in &p.nodes {
-                let k = b.ent(&n.kind, &n.value);
-                if !n.label.is_empty() {
-                    b.label(&k, &n.label);
-                }
-                for (a, v) in &n.attrs {
-                    b.attr(&k, a, &v.as_str().map(String::from).unwrap_or_else(|| v.to_string()));
-                }
-            }
-            for l in &p.links {
-                for end in [&l.from, &l.to] {
-                    let (t, v) = end.split_once('|').ok_or_else(|| format!("Link end \"{end}\" must be Type|value"))?;
-                    b.ent(t, v);
-                }
-                let (fk, tk) = (norm(&l.from), norm(&l.to));
-                b.link(&fk, &tk, if l.kind.is_empty() { "Relationship" } else { &l.kind }, &l.label);
-                if let Some(x) = b.links.last_mut() {
-                    if x.src == fk && x.dst == tk && x.datetime_utc.is_empty() {
-                        x.datetime_utc = l.datetime_utc.clone();
-                    }
-                }
-            }
-            b.notes.push(format!("{} nodes, {} links in {name}", b.entities.len(), b.links.len()));
+        if let Ok(b) = from_push_json(text, tool_from_name, &detail) {
             return Ok(b);
         }
     }

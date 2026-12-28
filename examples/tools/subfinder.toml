@@ -1,0 +1,11 @@
+# Passive subdomains: https://github.com/projectdiscovery/subfinder
+name = "subfinder"
+takes = ["Domain"]
+command = ["subfinder", "-d", "{value}", "-silent"]
+output = "lines"
+link = "subdomain"
+about = "Subdomains from passive sources"
+
+[[lines]]
+pattern = '^([a-zA-Z0-9_.-]+\.[a-zA-Z]{2,})$'
+type = "Host"

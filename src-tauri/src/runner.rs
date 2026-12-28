@@ -160,10 +160,12 @@ impl Procs {
         annotate: impl Fn(&mut Batch) + Send + 'static,
     ) -> Result<RunStarted, String> {
         let plan = adapters::plan(tool, kind, value)?;
+        let name = plan.name.clone();
+        let folder: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(30).collect();
         let safe: String = value.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).take(40).collect();
         let dir: PathBuf = case_dir
             .join("runs")
-            .join(format!("{}-{tool}-{safe}", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
+            .join(format!("{}-{folder}-{safe}", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let command = std::iter::once(Path::new(&plan.program).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default())
             .chain(plan.args.iter().map(|a| shell_quote(a)))
@@ -210,9 +212,9 @@ impl Procs {
         let t1 = pump(Box::new(out), false, Some(collected.clone()), dir.join("stdout.txt"), app.clone());
         let t2 = pump(Box::new(err), true, None, dir.join("stderr.txt"), app.clone());
 
-        let started = RunStarted { id, tool: tool.into(), value: value.into(), command: command.clone(), dir: dir.to_string_lossy().to_string() };
+        let started = RunStarted { id, tool: name.clone(), value: value.into(), command: command.clone(), dir: dir.to_string_lossy().to_string() };
         let me = self.clone();
-        let (tool, kind, value) = (tool.to_string(), kind.to_string(), value.to_string());
+        let (tool_id, kind, value) = (tool.to_string(), kind.to_string(), value.to_string());
         std::thread::spawn(move || {
             let status = loop {
                 match child.lock().map(|mut c| c.try_wait()) {
@@ -227,7 +229,7 @@ impl Procs {
             let (batch, error) = if cancelled {
                 (None, Some("Cancelled".to_string()))
             } else {
-                match adapters::parse(&tool, &kind, &value, &dir, &stdout, &command) {
+                match adapters::parse(&tool_id, &kind, &value, &dir, &stdout, &command) {
                     Ok(mut b) => {
                         annotate(&mut b);
                         (Some(b), None)
@@ -239,7 +241,7 @@ impl Procs {
                 "run-done",
                 RunDone {
                     id,
-                    tool,
+                    tool: name,
                     value,
                     code: status.and_then(|s| s.code()),
                     cancelled,

@@ -1,0 +1,7 @@
+# Your own script: it prints Mnemosyne JSON, so it can add any nodes and links.
+# Copy my-lookup.py next to this file (or anywhere) and point command at it.
+name = "my lookup"
+takes = ["Domain", "Email"]
+command = ["python3", "~/.config/mnemosyne/tools/my-lookup.py", "{value}"]
+output = "json"
+about = "Example script that prints Mnemosyne JSON"

@@ -102,6 +102,35 @@ nothing to use the recent output) and press **Send to graph**: domains, hosts, I
 ASNs, URLs, emails, hashes and wallets are picked out (defanged `hxxp`/`[.]` too) and shown in the
 same review window. If one node is selected, the new nodes can be linked to it.
 
+### Your own tools
+
+Any command-line tool can get a button. Put one small `.toml` file per tool in
+`~/.config/mnemosyne/tools/` (**+ Your tools** in the left panel opens that folder):
+
+```toml
+name = "nmap"
+takes = ["IP", "Host", "Domain"]
+command = ["nmap", "-sV", "--top-ports", "100", "-oX", "-", "{value}"]
+output = "nmap-xml"
+about = "Open ports and service versions"
+```
+
+`{value}` is replaced by the node's value and always passed as one argument; nothing goes
+through a shell. `output` says how to read the result:
+
+| output | Reads |
+|---|---|
+| `text` | domains, hosts, IPs, emails, URLs, hashes… picked out of whatever it prints |
+| `lines` | your regexes, one `[[lines]]` block each with `pattern` and `type`; the group named `value` is the node, other named groups become fields |
+| `json` | Mnemosyne JSON, the same as `mnemo push`: for your own scripts |
+| `nmap-xml` | `nmap -oX -`: IPs, PTR names, open ports, services, OS guess |
+
+Optional: `file = "*.json"` reads a file the tool writes into its run folder instead of what it
+prints; `link = "label"` names the link from the node to what was found (`""` for none).
+A new or changed file asks for your OK, showing the full command, before it runs.
+Ready-made files: [examples/tools](examples/tools) (nmap, subfinder, crt.sh, traceroute, a
+Python script).
+
 ### Sending data from outside: `imports/` and `mnemo push`
 
 Any file dropped into a case's `imports/` folder shows up in the review window within a few

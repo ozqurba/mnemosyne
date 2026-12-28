@@ -55,7 +55,11 @@ export type CandEntity = {
 export type CandLink = { src: string; dst: string; type: string; label: string; datetime_utc: string };
 export type Batch = { tool: string; detail: string; entities: CandEntity[]; links: CandLink[]; notes: string[] };
 export type ImportResult = { added: number; updated: number; links: number };
-export type ToolInfo = { id: string; name: string; accepts: string[]; available: boolean; about: string };
+export type ToolInfo = {
+  id: string; name: string; accepts: string[]; available: boolean; about: string;
+  /** Added by the user: a file in the tools folder. */
+  custom: boolean; trusted: boolean; command: string; file: string; error: string;
+};
 export type RunStarted = { id: number; tool: string; value: string; command: string; dir: string };
 export type RunDone = {
   id: number; tool: string; value: string; code: number | null; cancelled: boolean;
@@ -94,6 +98,8 @@ export const api = {
   cardLink: (cardId: number, entityId: number, on: boolean) =>
     invoke<Card>("card_link", { cardId, entityId, on }),
   tools: () => invoke<ToolInfo[]>("tools_list"),
+  toolTrust: (id: string) => invoke<void>("tool_trust", { id }),
+  toolsFolder: () => invoke<string>("tools_folder"),
   textExtract: (text: string, tool: string, detail: string) =>
     invoke<Batch>("text_extract", { text, tool, detail }),
   importApply: (batch: Batch) => invoke<ImportResult>("import_apply", { batch }),

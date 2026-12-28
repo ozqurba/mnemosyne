@@ -236,7 +236,7 @@
   {#if app.ask}
     <div class="ask-back" role="presentation" onclick={() => app.ask?.resolve(false)}>
       <div class="ask" role="alertdialog" aria-label="Confirm" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
-        <p>{app.ask.message}</p>
+        <p class="ask-text">{app.ask.message}</p>
         <div class="row" style="justify-content:flex-end">
           <button onclick={() => app.ask?.resolve(false)}>Cancel</button>
           <button class="primary danger-fill" onclick={() => app.ask?.resolve(true)}>{app.ask.ok}</button>
@@ -250,6 +250,7 @@
 </div>
 
 <style>
+  .ask-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 560px; }
   .shell { display: flex; flex-direction: column; height: 100%; }
   header {
     display: flex; white-space: nowrap; overflow: hidden; align-items: center; gap: 12px; height: 36px; padding: 0 12px;

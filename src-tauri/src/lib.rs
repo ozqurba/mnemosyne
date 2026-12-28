@@ -4,6 +4,7 @@ mod import;
 mod runner;
 mod export;
 mod inbox;
+mod custom;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -366,6 +367,25 @@ fn photo_data_url(s: State<AppState>, path: String) -> Res<String> {
     })
 }
 
+/// The user approved a tool file (as it is now).
+#[tauri::command]
+fn tool_trust(id: String) -> Res<()> {
+    custom::trust(&id)
+}
+
+/// Open the folder for the user's own tools, made with a README on first use.
+#[tauri::command]
+fn tools_folder() -> Res<String> {
+    let d = custom::dir().ok_or("no config folder")?;
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let readme = d.join("README.txt");
+    if !readme.exists() {
+        std::fs::write(&readme, custom::README).map_err(|e| e.to_string())?;
+    }
+    std::process::Command::new("xdg-open").arg(&d).spawn().map_err(|e| format!("Could not open {}: {e}", d.display()))?;
+    Ok(d.to_string_lossy().to_string())
+}
+
 /// Open a folder of this case in the file manager.
 #[tauri::command]
 fn open_folder(s: State<AppState>, path: String) -> Res<()> {
@@ -428,7 +448,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

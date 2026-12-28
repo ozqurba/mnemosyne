@@ -1,0 +1,6 @@
+# Open ports and services. Scan only hosts you may scan.
+name = "nmap"
+takes = ["IP", "Host", "Domain"]
+command = ["nmap", "-sV", "--top-ports", "100", "-T4", "-oX", "-", "{value}"]
+output = "nmap-xml"
+about = "Open ports and service versions (top 100 TCP ports)"

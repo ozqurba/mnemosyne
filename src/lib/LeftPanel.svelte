@@ -1,13 +1,31 @@
 <script lang="ts">
   import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
   import { untrack } from "svelte";
-  import { app, act, entityById, cardById, nameOf, toast } from "./state.svelte";
+  import { app, act, ask, entityById, cardById, nameOf, toast } from "./state.svelte";
   import { errText, type ToolInfo } from "./api";
 
   // ---- tools ----
   let tools = $state<ToolInfo[]>([]);
-  api.tools().then((t) => (tools = t)).catch(() => {});
+  const loadTools = () => api.tools().then((t) => (tools = t)).catch(() => {});
+  // Re-read on every node change: tool files can be added or edited while the app runs.
+  $effect(() => {
+    void entity?.id;
+    loadTools();
+  });
   async function runTool(t: ToolInfo, e: Entity) {
+    if (t.custom && !t.trusted) {
+      const yes = await ask(
+        `Run a tool from your tools folder?\n\n${t.file}\n\nIt runs this on your computer, with the node's value in place of {value}:\n\n${t.command}\n\nOnly approve files you wrote or have read. If the file changes, you are asked again.`,
+        "Approve and run",
+      );
+      if (!yes) return;
+      try {
+        await api.toolTrust(t.id);
+      } catch (x) {
+        return toast(errText(x), true);
+      }
+      loadTools();
+    }
     try {
       const r = await api.toolRun(t.id, e.type, e.value);
       app.runs.push({ ...r, lines: [], state: "running", started: Date.now(), ended: null, error: null, batch: null });
@@ -194,14 +212,21 @@
       </div>
     </div>
 
-    {#if tools.some((t) => t.accepts.includes(entity.type))}
-      <h3>Run a tool</h3>
-      <div class="tools">
-        {#each tools.filter((t) => t.accepts.includes(entity.type)) as t (t.id)}
-          <button disabled={!t.available} title={t.available ? t.about : `${t.name} is not installed (or not in PATH)`} onclick={() => runTool(t, entity)}>{t.name}</button>
-        {/each}
-      </div>
-    {/if}
+    <h3>Run a tool</h3>
+    <div class="tools">
+      {#each tools.filter((t) => t.accepts.includes(entity.type)) as t (t.id)}
+        <button
+          class:mine={t.custom}
+          disabled={!t.available}
+          title={t.available ? `${t.about}${t.custom ? `\n${t.file}` : ""}` : `${t.name} is not installed (or not in PATH)`}
+          onclick={() => runTool(t, entity)}>{t.name}</button
+        >
+      {/each}
+      {#each tools.filter((t) => t.error) as t (t.id)}
+        <button class="broken" title={`${t.file}: ${t.error}`} onclick={() => toast(`${t.file}: ${t.error}`, true)}>{t.name} ⚠</button>
+      {/each}
+      <button class="ghost small muted" title="Add your own tool: one small .toml file per tool" onclick={() => api.toolsFolder().catch((x) => toast(errText(x), true))}>+ Your tools</button>
+    </div>
 
     <h3>Links ({entLinks.length})</h3>
     {#each entLinks as l (l.id)}
@@ -357,4 +382,6 @@
   .radio input { width: auto; }
   .keys { line-height: 2; color: var(--muted); }
   .tools { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tools .mine { border-style: dashed; }
+  .tools .broken { color: #b3261e; border-color: #b3261e; }
 </style>

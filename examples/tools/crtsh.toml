@@ -1,0 +1,7 @@
+# Names from certificate transparency logs (crt.sh). Needs only curl.
+name = "crt.sh"
+takes = ["Domain"]
+command = ["curl", "-s", "--max-time", "60", "https://crt.sh/?output=json&q=%25.{value}"]
+output = "text"
+link = "in certificate"
+about = "Host names seen in TLS certificates"
