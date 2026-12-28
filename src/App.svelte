@@ -4,7 +4,7 @@
   import ExtensionDialog from "./lib/ExtensionDialog.svelte";
   import { onMount } from "svelte";
   import { api, errText, type CaseInfo } from "./lib/api";
-  import { app, reload, toast, act, undoRedo } from "./lib/state.svelte";
+  import { app, reload, toast, act, undoRedo, askPass } from "./lib/state.svelte";
   import Graph from "./lib/Graph.svelte";
   import LeftPanel from "./lib/LeftPanel.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
@@ -13,6 +13,7 @@
   import ImportPreview from "./lib/ImportPreview.svelte";
   import CaptureBar from "./lib/CaptureBar.svelte";
   import About from "./lib/About.svelte";
+  import PassDialog from "./lib/PassDialog.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { batchUseful, type RunDone, type Batch } from "./lib/api";
 
@@ -45,7 +46,26 @@
   async function open(slug: string) {
     try {
       if (app.caseInfo && app.caseInfo.slug !== slug) { app.preview = null; app.queue = []; } // reviews belong to their case
-      app.caseInfo = await api.caseOpen(slug);
+      let info: CaseInfo | null = null;
+      try {
+        info = await api.caseOpen(slug);
+      } catch (e) {
+        if (errText(e) !== "PASSPHRASE") throw e;
+        // A locked case: ask until it opens or the user gives up.
+        let error = "";
+        while (!info) {
+          const pass = await askPass({ title: `Open ${slug}`, message: "This case is locked.", error });
+          if (pass === null) return;
+          toast("Opening…");
+          try {
+            info = await api.caseOpen(slug, pass);
+          } catch (x) {
+            error = errText(x);
+          }
+        }
+      }
+      app.caseInfo = info;
+      if (info.note) toast(info.note);
       app.selection = [];
       localStorage.setItem("last-case", slug);
       showCases = false;
@@ -223,7 +243,7 @@
         <h3>Open a case</h3>
         {#each cases as c (c.slug)}
           <button class="case-row" onclick={() => open(c.slug)}>
-            <span>{c.title}</span><span class="muted mono">{c.slug}</span>
+            <span>{#if c.locked}<span class="lockmark" title="Locked: asks the passphrase">🔒</span>{/if}{c.title}</span><span class="muted mono">{c.locked ? "locked" : c.slug}</span>
           </button>
         {:else}
           <p class="muted">No cases yet.</p>
@@ -266,6 +286,7 @@
       </div>
     </div>
   {/if}
+  {#if app.pass}<PassDialog />{/if}
   {#if app.keysOpen}<KeysDialog />{/if}
   {#if app.extOpen}<ExtensionDialog />{/if}
   {#if app.pickBrowser}<BrowserPick />{/if}
@@ -291,6 +312,7 @@
   .split:hover { background: var(--line-strong); }
   .cases { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; }
   .cases-box { width: 520px; }
+  .lockmark { margin-right: 6px; }
   .case-row {
     display: flex; justify-content: space-between; width: 100%; margin-bottom: 4px;
     padding: 8px 10px; text-align: left;

@@ -325,10 +325,12 @@ fn push_inner(root: &Path, args: &[String]) -> Result<String, String> {
             "No case given and none opened in the app yet: use --case SLUG".to_string()
         })?,
     };
-    let case_dir = root.join(&slug);
-    if slug.contains('/') || !case_dir.join("mnemosyne.db").exists() {
+    let Some(case_dir) = crate::lock::case_dir(root, &slug) else {
+        if crate::lock::locked_file(root, &slug).exists() {
+            return Err(format!("\"{slug}\" is locked: open it in Mnemosyne first"));
+        }
         return Err(format!("No case named \"{slug}\" in {}", root.display()));
-    }
+    };
     let inbox = case_dir.join("imports");
     std::fs::create_dir_all(&inbox).map_err(|e| e.to_string())?;
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S%3f").to_string();

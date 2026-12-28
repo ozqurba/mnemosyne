@@ -184,6 +184,12 @@ pub struct CaseInfo {
     pub title: String,
     pub question: String,
     pub dir: String,
+    /// Kept as an encrypted file (lock.rs).
+    #[serde(default)]
+    pub locked: bool,
+    /// Something to tell when it opens ("recovered after a crash").
+    #[serde(default)]
+    pub note: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -325,6 +331,8 @@ impl Case {
             question: self.meta("question")?,
             slug: self.slug.clone(),
             dir: self.dir.to_string_lossy().to_string(),
+            locked: false,
+            note: String::new(),
         })
     }
 

@@ -55,12 +55,10 @@ pub fn serve(root: &Path) -> i32 {
 }
 
 fn case_dir(root: &Path, slug: &str) -> Result<PathBuf, String> {
-    // Only a case that is listed: a slug from the extension never becomes a path by itself.
-    let ok = list_cases(root)?.into_iter().any(|c| c.slug == slug);
-    if !ok {
-        return Err(format!("No case \"{slug}\""));
-    }
-    Ok(root.join(slug))
+    // A plain case, or a locked one open in the app now; the slug is checked, never a path.
+    crate::lock::case_dir(root, slug).ok_or_else(|| {
+        if crate::lock::locked_file(root, slug).exists() { format!("\"{slug}\" is locked: open it in Mnemosyne first") } else { format!("No case \"{slug}\"") }
+    })
 }
 
 fn read_db(dir: &Path) -> Result<Connection, String> {
@@ -76,7 +74,14 @@ pub fn handle(root: &Path, m: &Value) -> Result<Value, String> {
         "hello" => Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") })),
         "cases" => {
             let current = std::fs::read_to_string(root.join(".current-case")).unwrap_or_default();
-            let cases: Vec<Value> = list_cases(root)?.into_iter().map(|c| json!({ "slug": c.slug, "title": c.title })).collect();
+            let mut cases: Vec<Value> = list_cases(root)?.into_iter().map(|c| json!({ "slug": c.slug, "title": c.title })).collect();
+            // Locked cases only while they are open in the app.
+            for slug in crate::lock::list_locked(root) {
+                if let Some(d) = crate::lock::case_dir(root, &slug) {
+                    let title = crate::db::Case::open(&d).and_then(|c| c.info()).map(|i| i.title).unwrap_or_else(|_| slug.clone());
+                    cases.push(json!({ "slug": slug, "title": format!("{title} (locked)") }));
+                }
+            }
             Ok(json!({ "ok": true, "cases": cases, "current": current.trim() }))
         }
         "nodes" => {

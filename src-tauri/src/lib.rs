@@ -16,6 +16,7 @@ mod bridge;
 mod extension;
 mod visits;
 mod report;
+mod lock;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -27,6 +28,8 @@ use tauri::{AppHandle, Manager, State};
 #[derive(Default)]
 struct AppState {
     case: Mutex<Option<Case>>,
+    /// Set while the open case is a locked one (its file and passphrase).
+    lock: Mutex<Option<OpenLock>>,
     procs: Arc<Procs>,
     /// The node a web capture is for, while its window is open.
     capture: Mutex<Option<i64>>,
@@ -94,6 +97,48 @@ fn with_step<T>(s: &State<AppState>, label: &str, f: impl FnOnce(&Case) -> Res<T
     })
 }
 
+struct OpenLock {
+    file: PathBuf,
+    pass: age::secrecy::SecretString,
+    /// Files as they were at the last save.
+    sig: u64,
+}
+
+/// Write the open locked case to its encrypted file if anything changed. `force` saves anyway.
+fn save_locked(c: &Case, l: &mut OpenLock, force: bool) -> Res<bool> {
+    let _ = c.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+    let sig = lock::signature(&c.dir);
+    if sig == l.sig && !force {
+        return Ok(false);
+    }
+    lock::pack(&c.dir, &l.file, &l.pass)?;
+    l.sig = sig;
+    Ok(true)
+}
+
+/// Close the open case. A locked one is saved, then its working folder is removed.
+fn close_case(s: &AppState) -> Res<()> {
+    let mut g = s.case.lock().map_err(|e| e.to_string())?;
+    let mut lg = s.lock.lock().map_err(|e| e.to_string())?;
+    if let (Some(c), Some(l)) = (g.as_ref(), lg.as_mut()) {
+        save_locked(c, l, false)?;
+        let dir = c.dir.clone();
+        *g = None;
+        *lg = None;
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("Saved, but the working folder stayed: {e}"))?;
+    }
+    *g = None;
+    *lg = None;
+    Ok(())
+}
+
+fn info_of(c: &Case, locked: bool, note: &str) -> Res<CaseInfo> {
+    let mut i = c.info()?;
+    i.locked = locked;
+    i.note = note.into();
+    Ok(i)
+}
+
 #[tauri::command]
 fn cases_root() -> String {
     root().to_string_lossy().to_string()
@@ -111,11 +156,25 @@ fn case_initial() -> Option<String> {
 
 #[tauri::command]
 fn cases_list() -> Res<Vec<CaseInfo>> {
-    db::list_cases(&root())
+    let r = root();
+    let mut v = db::list_cases(&r)?;
+    for slug in lock::list_locked(&r) {
+        if v.iter().any(|c| c.slug == slug) {
+            continue;
+        }
+        // The title is inside the encrypted file: only the file name shows.
+        v.push(CaseInfo { title: slug.clone(), slug, question: String::new(), dir: String::new(), locked: true, note: String::new() });
+    }
+    v.sort_by(|a, b| a.slug.cmp(&b.slug));
+    Ok(v)
 }
 
 #[tauri::command]
 fn case_create(app: AppHandle, s: State<AppState>, title: String) -> Res<CaseInfo> {
+    if lock::locked_file(&root(), &db::slugify(&title)).exists() {
+        return Err(format!("A locked case named \"{}\" already exists", db::slugify(&title)));
+    }
+    close_case(&s)?;
     let c = Case::create(&root(), &title)?;
     allow_assets(&app, &c)?;
     mark_current(&c);
@@ -125,17 +184,117 @@ fn case_create(app: AppHandle, s: State<AppState>, title: String) -> Res<CaseInf
 }
 
 #[tauri::command]
-fn case_open(app: AppHandle, s: State<AppState>, slug: String) -> Res<CaseInfo> {
-    let dir = root().join(&slug);
-    if slug.contains('/') || !dir.join("mnemosyne.db").exists() {
+fn case_open(app: AppHandle, s: State<AppState>, slug: String, passphrase: Option<String>) -> Res<CaseInfo> {
+    if slug.is_empty() || slug.contains(['/', '\\']) || slug.starts_with('.') {
         return Err(format!("No case named \"{slug}\""));
     }
+    let file = lock::locked_file(&root(), &slug);
+    if file.exists() {
+        // The answer the window looks for to ask the passphrase.
+        let pass = lock::secret(passphrase.filter(|p| !p.is_empty()).ok_or("PASSPHRASE")?);
+        lock::check(&file, &pass)?;
+        close_case(&s)?;
+        let work = lock::work_dir(&slug);
+        // A working folder left behind is newer than the file: keep it and save it now.
+        let recovered = work.join("mnemosyne.db").exists();
+        if !recovered {
+            lock::unpack(&file, &pass, &work)?;
+        }
+        let c = Case::open(&work)?;
+        allow_assets(&app, &c)?;
+        mark_current(&c);
+        let mut l = OpenLock { file, pass, sig: lock::signature(&c.dir) };
+        if recovered {
+            save_locked(&c, &mut l, true)?;
+        }
+        let info = info_of(&c, true, if recovered { "Recovered the changes that were not saved when Mnemosyne last stopped" } else { "" })?;
+        *s.case.lock().map_err(|e| e.to_string())? = Some(c);
+        *s.lock.lock().map_err(|e| e.to_string())? = Some(l);
+        return Ok(info);
+    }
+    let dir = root().join(&slug);
+    if !dir.join("mnemosyne.db").exists() {
+        return Err(format!("No case named \"{slug}\""));
+    }
+    close_case(&s)?;
     let c = Case::open(&dir)?;
     allow_assets(&app, &c)?;
     mark_current(&c);
     let info = c.info()?;
     *s.case.lock().map_err(|e| e.to_string())? = Some(c);
     Ok(info)
+}
+
+/// Turn the open (plain) case into a locked one. The plain folder is removed only after the
+/// encrypted file has been opened again and holds the case.
+#[tauri::command]
+fn case_lock(app: AppHandle, s: State<AppState>, passphrase: String) -> Res<CaseInfo> {
+    if passphrase.chars().count() < lock::MIN_PASS {
+        return Err(format!("Use at least {} characters: a short sentence is good", lock::MIN_PASS));
+    }
+    let pass = lock::secret(passphrase);
+    let mut g = s.case.lock().map_err(|e| e.to_string())?;
+    let mut lg = s.lock.lock().map_err(|e| e.to_string())?;
+    if lg.is_some() {
+        return Err("This case is locked already".into());
+    }
+    let c = g.take().ok_or("Open a case first")?;
+    let _ = c.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+    let (dir, slug) = (c.dir.clone(), c.slug.clone());
+    drop(c);
+    let file = lock::locked_file(&root(), &slug);
+    let work = lock::work_dir(&slug);
+    let made = lock::pack(&dir, &file, &pass).and_then(|_| lock::unpack(&file, &pass, &work)).and_then(|_| Case::open(&work));
+    let c = match made {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = std::fs::remove_file(&file);
+            let _ = std::fs::remove_dir_all(&work);
+            *g = Some(Case::open(&dir)?);
+            return Err(format!("Not locked: {e}"));
+        }
+    };
+    std::fs::remove_dir_all(&dir).map_err(|e| format!("Locked, but the plain folder could not be removed ({e}): remove {} yourself", dir.display()))?;
+    allow_assets(&app, &c)?;
+    let info = info_of(&c, true, "")?;
+    *lg = Some(OpenLock { file, pass, sig: lock::signature(&c.dir) });
+    *g = Some(c);
+    Ok(info)
+}
+
+/// Make the open locked case a plain folder again (asks the passphrase once more).
+#[tauri::command]
+fn case_unlock(app: AppHandle, s: State<AppState>, passphrase: String) -> Res<CaseInfo> {
+    let mut g = s.case.lock().map_err(|e| e.to_string())?;
+    let mut lg = s.lock.lock().map_err(|e| e.to_string())?;
+    let (Some(c), Some(l)) = (g.as_ref(), lg.as_mut()) else { return Err("This case is not locked".into()) };
+    lock::check(&l.file, &lock::secret(passphrase))?;
+    save_locked(c, l, false)?;
+    let dest = root().join(&c.slug);
+    let (work, file) = (c.dir.clone(), l.file.clone());
+    *g = None; // close the database before its folder is copied
+    if let Err(e) = lock::unlock_into(&work, &file, &dest) {
+        // Still locked (with the same passphrase): open it again from the working folder.
+        *g = Some(Case::open(&work)?);
+        return Err(e);
+    }
+    *lg = None;
+    let plain = Case::open(&dest)?;
+    allow_assets(&app, &plain)?;
+    let info = plain.info()?;
+    *g = Some(plain);
+    Ok(info)
+}
+
+/// Save the open locked case now (the window calls this before it closes, too).
+#[tauri::command]
+fn case_save(s: State<AppState>) -> Res<bool> {
+    let g = s.case.lock().map_err(|e| e.to_string())?;
+    let mut lg = s.lock.lock().map_err(|e| e.to_string())?;
+    match (g.as_ref(), lg.as_mut()) {
+        (Some(c), Some(l)) => save_locked(c, l, false),
+        _ => Ok(false),
+    }
 }
 
 #[tauri::command]
@@ -857,11 +1016,31 @@ pub fn run() {
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
             export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove,
             visits_list, visit_add, visit_set, visit_delete, runs_done, leads_ignored, leads_ignore,
-            sources_all, report_summary, report_write, report_open, update_install
+            sources_all, report_summary, report_write, report_open, update_install,
+            case_lock, case_unlock, case_save
         ])
+        .setup(|app| {
+            // A locked case is written to its encrypted file every minute when it changed.
+            let h = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                let st = h.state::<AppState>();
+                let (Ok(g), Ok(mut lg)) = (st.case.lock(), st.lock.lock()) else { continue };
+                if let (Some(c), Some(l)) = (g.as_ref(), lg.as_mut()) {
+                    if let Err(e) = save_locked(c, l, false) {
+                        eprintln!("mnemosyne: could not save the locked case: {e}");
+                    }
+                }
+            });
+            Ok(())
+        })
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {
-                w.state::<AppState>().procs.shutdown();
+                let st = w.state::<AppState>();
+                st.procs.shutdown();
+                if let Err(e) = close_case(&st) {
+                    eprintln!("mnemosyne: {e}");
+                }
             }
         })
         .run(tauri::generate_context!())

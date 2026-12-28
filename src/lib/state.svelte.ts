@@ -33,6 +33,8 @@ export const app = $state({
   /** A photo or note being dragged from the right panel. */
   dragCard: null as { id: number; x: number; y: number; label: string } | null,
   ask: null as { message: string; ok: string; resolve: (yes: boolean) => void } | null,
+  /** The passphrase question for a locked case. */
+  pass: null as { title: string; message: string; error: string; confirm: boolean; ok: string; resolve: (v: string | null) => void } | null,
   /** The "Open links in" chooser is open; resolves with false when cancelled. */
   /** The API keys page is open. */
   keysOpen: false,
@@ -62,6 +64,16 @@ export function toast(msg: string, error = false) {
 export function ask(message: string, ok = "Delete"): Promise<boolean> {
   return new Promise((resolve) => {
     app.ask = { message, ok, resolve: (yes) => { app.ask = null; resolve(yes); } };
+  });
+}
+
+/** Ask a passphrase (twice with `confirm`). Null when cancelled. */
+export function askPass(o: { title: string; message?: string; error?: string; confirm?: boolean; ok?: string }): Promise<string | null> {
+  return new Promise((resolve) => {
+    app.pass = {
+      title: o.title, message: o.message ?? "", error: o.error ?? "", confirm: !!o.confirm, ok: o.ok ?? "Open",
+      resolve: (v) => { app.pass = null; resolve(v); },
+    };
   });
 }
 

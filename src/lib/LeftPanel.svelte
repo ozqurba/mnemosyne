@@ -2,7 +2,7 @@
   import ToolLibrary from "./ToolLibrary.svelte";
   import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
   import { untrack } from "svelte";
-  import { app, act, ask, entityById, cardById, nameOf, toast, openLink, runToolOn } from "./state.svelte";
+  import { app, act, ask, askPass, entityById, cardById, nameOf, toast, openLink, runToolOn } from "./state.svelte";
   import { linksOf } from "./links";
   import { errText, type ToolInfo } from "./api";
   import { visible, shortestPath, mostConnected, brokers, groups } from "./analysis";
@@ -51,6 +51,35 @@
     cTitle = app.caseInfo?.title ?? "";
     cQuestion = app.caseInfo?.question ?? "";
   });
+  // ---- lock ----
+  async function lockCase() {
+    const pass = await askPass({
+      title: "Lock this case",
+      message: "The case becomes one encrypted file. It opens only with this passphrase.\n\nIf you forget it, the case is gone: there is no way back, not even for the author of Mnemosyne.",
+      confirm: true, ok: "Lock",
+    });
+    if (pass === null) return;
+    try {
+      app.caseInfo = await api.caseLock(pass);
+      toast("Locked. Changes are saved encrypted every minute and when the case closes.");
+    } catch (e) {
+      toast(errText(e), true);
+    }
+  }
+  async function unlockCase() {
+    let error = "";
+    for (;;) {
+      const pass = await askPass({ title: "Remove the lock", message: "The case goes back to a plain folder that anyone using this computer account can read.", error, ok: "Remove lock" });
+      if (pass === null) return;
+      try {
+        app.caseInfo = await api.caseUnlock(pass);
+        return toast("The lock is removed: the case is a plain folder again");
+      } catch (e) {
+        error = errText(e);
+      }
+    }
+  }
+
   async function saveCase() {
     if (!app.caseInfo || (cTitle === app.caseInfo.title && cQuestion === app.caseInfo.question)) return;
     const info = await act(() => api.caseUpdate(cTitle, cQuestion));
@@ -402,6 +431,16 @@
     <input id="c-title" bind:value={cTitle} onblur={saveCase} />
     <label for="c-q">Question</label>
     <textarea id="c-q" bind:value={cQuestion} onblur={saveCase} placeholder="Who runs the phishing domains that copy bank X?"></textarea>
+    <div class="lockrow small">
+      {#if app.caseInfo?.locked}
+        <span title="Kept as one encrypted file; saved every minute and when it closes">🔒 Locked</span>
+        <button class="ghost small" onclick={() => act(() => api.caseSave(), "Saved")}>Save now</button>
+        <button class="ghost small muted" onclick={unlockCase}>Remove lock…</button>
+      {:else}
+        <span class="muted">Not locked</span>
+        <button class="ghost small" title="Keep this case as one encrypted file, opened with a passphrase" onclick={lockCase}>Lock this case…</button>
+      {/if}
+    </div>
 
     <h3>On the board</h3>
     {#each counts as [t, n]}
@@ -487,6 +526,7 @@
   .who .dot { display: inline-block; width: 9px; height: 9px; border: 2px solid; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .open { display: flex; flex-direction: column; align-items: flex-start; }
   .open button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1e5fd2; padding: 2px 4px; }
+  .lockrow { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
   .orow { display: flex; align-items: center; max-width: 100%; min-width: 0; }
   .open .orow button.muted { color: var(--muted); flex: none; font-size: 11px; }
   .legend { padding: 1px 2px; font-size: 13px; }

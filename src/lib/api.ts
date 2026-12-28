@@ -42,7 +42,7 @@ export type Card = {
 
 export type Source = { id: number; entity_id: number | null; link_id: number | null; tool: string; detail: string; created_utc: string };
 export type Graph = { entities: Entity[]; links: Link[]; cards: Card[] };
-export type CaseInfo = { slug: string; title: string; question: string; dir: string };
+export type CaseInfo = { slug: string; title: string; question: string; dir: string; locked: boolean; note: string };
 export type Position = { kind: "entity" | "card"; id: number; x: number; y: number };
 
 export type CandEntity = {
@@ -110,7 +110,11 @@ export const api = {
   caseInitial: () => invoke<string | null>("case_initial"),
   casesList: () => invoke<CaseInfo[]>("cases_list"),
   caseCreate: (title: string) => invoke<CaseInfo>("case_create", { title }),
-  caseOpen: (slug: string) => invoke<CaseInfo>("case_open", { slug }),
+  /** A locked case answers "PASSPHRASE" when none is given. */
+  caseOpen: (slug: string, passphrase: string | null = null) => invoke<CaseInfo>("case_open", { slug, passphrase }),
+  caseLock: (passphrase: string) => invoke<CaseInfo>("case_lock", { passphrase }),
+  caseUnlock: (passphrase: string) => invoke<CaseInfo>("case_unlock", { passphrase }),
+  caseSave: () => invoke<boolean>("case_save"),
   caseUpdate: (title: string, question: string) => invoke<CaseInfo>("case_update", { title, question }),
   graph: () => invoke<Graph>("graph_get"),
   /** Photos with GPS data in their EXIF tags. */
