@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import Terminal from "./Terminal.svelte";
   import Timeline from "./Timeline.svelte";
+  import Leads from "./Leads.svelte";
   import { api, errText, batchUseful } from "./api";
   import { app, plural, toast, type Run } from "./state.svelte";
 
@@ -92,6 +93,7 @@
       Tool runs{#if running}<span class="dot" title="{running} running"></span>{/if}
     </button>
     <button class="tab" class:cur={app.dock.open && app.dock.tab === "time"} onclick={() => showTab("time")}>Timeline</button>
+    <button class="tab" class:cur={app.dock.open && app.dock.tab === "leads"} onclick={() => showTab("leads")} title="What the case has not done yet, and pages to visit">Leads</button>
     {#each terms as t (t.key)}
       <span class="tab" class:cur={app.dock.open && app.dock.tab === `t${t.key}`}>
         <button class="ghost" onclick={() => showTab(`t${t.key}`)}>{t.title}</button>
@@ -111,6 +113,7 @@
       <Terminal active={app.dock.open && app.dock.tab === `t${t.key}`} onexit={() => closeTerminal(t.key)} register={(g) => getters.set(t.key, g)} />
     {/each}
     {#if app.dock.tab === "time"}<Timeline />{/if}
+    {#if app.dock.tab === "leads"}<Leads />{/if}
     {#if app.dock.tab === "runs"}
       <div class="runs">
         <div class="list">

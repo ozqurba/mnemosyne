@@ -1,4 +1,4 @@
-import { api, errText, type Batch, type CaseInfo, type Graph, type RunStarted } from "./api";
+import { api, errText, type Batch, type CaseInfo, type Entity, type Graph, type RunStarted, type ToolInfo } from "./api";
 import { NO_FILTER, type Filter } from "./analysis";
 
 export type Run = RunStarted & {
@@ -46,6 +46,8 @@ export const app = $state({
   /** Bottom dock: terminals and tool runs. */
   dock: { open: false, tab: "runs" as string, height: 260, run: null as number | null },
   runs: [] as Run[],
+  /** Bumped when Leads should look again (a run ended, a page came in). */
+  leadsTick: 0,
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -141,4 +143,39 @@ export const nameOf = (id: number) => {
 
 export function select(s: Sel[], ) {
   app.selection = s;
+}
+
+/** Start a tool on a node: asks first for a scan, or for a tool file not approved yet. */
+export async function runToolOn(t: ToolInfo, e: Entity): Promise<boolean> {
+  if (t.active) {
+    const yes = await ask(
+      `${t.name} connects to ${e.value} itself, from your IP address (or VPN). The target can see and log it.\n\nScan only what you may scan.`,
+      `Run ${t.name}`,
+    );
+    if (!yes) return false;
+  }
+  if (t.custom && !t.trusted) {
+    const yes = await ask(
+      `Run a tool from your tools folder?\n\n${t.file}\n\nIt runs this on your computer, with the node's value in place of {value}:\n\n${t.command}\n\nOnly approve files you wrote or have read. If the file changes, you are asked again.`,
+      "Approve and run",
+    );
+    if (!yes) return false;
+    try {
+      await api.toolTrust(t.id);
+    } catch (x) {
+      toast(errText(x), true);
+      return false;
+    }
+  }
+  try {
+    const r = await api.toolRun(t.id, e.type, e.value);
+    app.runs.push({ ...r, lines: [], state: "running", started: Date.now(), ended: null, error: null, batch: null });
+    app.dock.open = true;
+    app.dock.tab = "runs";
+    app.dock.run = r.id; // show the new run's output
+    return true;
+  } catch (x) {
+    toast(errText(x), true);
+    return false;
+  }
 }

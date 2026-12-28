@@ -113,6 +113,28 @@ pub fn handle(root: &Path, m: &Value) -> Result<Value, String> {
                 .collect::<Vec<_>>();
             Ok(json!({ "ok": true, "node": node, "near": near }))
         }
+        "visits" => {
+            // The visit list, read-only: the app ticks a page off when it is sent.
+            let db = read_db(&case_dir(root, s(m, "case"))?)?;
+            let here = crate::visits::url_key(s(m, "url"));
+            let mut st = db
+                .prepare("SELECT v.id, v.url, v.key, v.reason, v.state, e.id, e.type, e.value FROM visit v LEFT JOIN entity e ON e.id = v.entity_id WHERE v.state = 'todo' OR v.key = ?1 ORDER BY v.id")
+                .map_err(|e| e.to_string())?;
+            let rows = st
+                .query_map([here.clone().unwrap_or_default()], |r| {
+                    Ok((
+                        r.get::<_, String>(2)?,
+                        json!({ "id": r.get::<_, i64>(0)?, "url": r.get::<_, String>(1)?, "reason": r.get::<_, String>(3)?, "state": r.get::<_, String>(4)?,
+                            "node": r.get::<_, Option<i64>>(5)?, "node_type": r.get::<_, Option<String>>(6)?, "node_value": r.get::<_, Option<String>>(7)? }),
+                    ))
+                })
+                .map_err(|e| e.to_string())?
+                .filter_map(Result::ok)
+                .collect::<Vec<_>>();
+            let here_v = rows.iter().find(|(k, _)| Some(k) == here.as_ref()).map(|(_, v)| v.clone());
+            let todo: Vec<Value> = rows.into_iter().filter(|(_, v)| v["state"] == "todo").map(|(_, v)| v).collect();
+            Ok(json!({ "ok": true, "todo": todo, "here": here_v }))
+        }
         "send" => send(root, m),
         other => Err(format!("Unknown request \"{other}\"")),
     }
@@ -212,6 +234,19 @@ mod tests {
         assert!(root.path().join(&slug).join("imports/.evidence").join(&ev.file).exists());
         assert!(handle(root.path(), &json!({"cmd": "send", "case": slug, "page": {"url": "file:///etc/passwd"}})).is_err());
         assert!(handle(root.path(), &json!({"cmd": "send", "case": slug, "page": {"url": "https://a.org"}, "screenshot": "aGVsbG8="})).is_err());
+
+        // The visit list: the page open now is found however its address is written.
+        {
+            let c = crate::db::Case::open(&root.path().join(&slug)).unwrap();
+            c.visit_add("https://github.com/ozqurex", Some(id), "never opened").unwrap();
+            c.visit_add("https://gitlab.com/ozqurex", None, "").unwrap();
+        }
+        let r = handle(root.path(), &json!({"cmd": "visits", "case": slug, "url": "http://www.github.com/ozqurex/#x"})).unwrap();
+        assert_eq!(r["todo"].as_array().unwrap().len(), 2);
+        assert_eq!(r["here"]["node"], id);
+        assert_eq!(r["here"]["node_value"], "ozqurex");
+        let r = handle(root.path(), &json!({"cmd": "visits", "case": slug})).unwrap();
+        assert!(r["here"].is_null());
 
         let mut buf = vec![];
         write_msg(&mut buf, &json!({"cmd": "hello"})).unwrap();

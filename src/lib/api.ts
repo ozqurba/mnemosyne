@@ -1,4 +1,5 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import type { RunRec, Visit } from "./leads";
 
 export type Entity = {
   id: number;
@@ -173,6 +174,13 @@ export const api = {
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   photoDataUrl: (path: string) => invoke<string>("photo_data_url", { path }),
   /** `photo`: a screenshot from the browser extension went on the board. */
+  visits: () => invoke<Visit[]>("visits_list"),
+  visitAdd: (urls: string[], entityId: number | null, reason: string) => invoke<number>("visit_add", { urls, entityId, reason }),
+  visitSet: (id: number, state: Visit["state"]) => invoke<Visit>("visit_set", { id, state }),
+  visitDelete: (id: number) => invoke<void>("visit_delete", { id }),
+  runsDone: () => invoke<RunRec[]>("runs_done"),
+  leadsIgnored: () => invoke<string[]>("leads_ignored"),
+  leadsIgnore: (id: string, on: boolean) => invoke<void>("leads_ignore", { id, on }),
   inboxTake: () => invoke<{ file: string; batch: Batch | null; error: string | null; photo: boolean } | null>("inbox_take"),
 };
 

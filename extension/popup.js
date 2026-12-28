@@ -4,7 +4,7 @@
 const api = globalThis.browser ?? globalThis.chrome;
 const HOST = "io.github.ozqurba.mnemosyne";
 const $ = (id) => document.getElementById(id);
-const st = { node: null, near: [], page: null };
+const st = { node: null, near: [], page: null, visits: { todo: [], here: null }, tabUrl: "" };
 
 function ask(msg) {
   return api.runtime.sendNativeMessage(HOST, msg).then((r) => {
@@ -36,9 +36,39 @@ async function start() {
   for (const c of cases) $("case").add(new Option(c.title || c.slug, c.slug));
   $("case").value = saved.case && cases.some((c) => c.slug === saved.case) ? saved.case : current || cases[0]?.slug || "";
   if (!cases.length) return say("No cases yet: make one in Mnemosyne.", "err");
-  const last = (saved.nodes || {})[$("case").value];
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  st.tabUrl = tab?.url || "";
+  await loadVisits();
+  // A page from the visit list comes with its node; otherwise the last node used in this case.
+  const last = st.visits.here?.node || (saved.nodes || {})[$("case").value];
   if (last) await choose(last).catch(() => {});
   if (!st.node) $("q").focus();
+}
+
+/** The case's visit list: how many pages are left, and whether this page is one. */
+async function loadVisits() {
+  st.visits = { todo: [], here: null };
+  try {
+    st.visits = await ask({ cmd: "visits", case: $("case").value, url: st.tabUrl });
+  } catch {
+    /* an older Mnemosyne without a visit list */
+  }
+  showVisits();
+}
+function showVisits(sent = false) {
+  const { todo, here } = st.visits;
+  const left = todo.filter((v) => v.id !== here?.id || !sent);
+  const next = left.find((v) => v.id !== here?.id);
+  $("visits").hidden = !todo.length && !here;
+  $("next").hidden = !next;
+  let text = left.length ? `Visit list: ${left.length} to go` : "Visit list: all done";
+  if (here && !sent) text = here.state === "todo" ? `On the visit list${here.reason ? ` (${here.reason})` : ""}. ${left.length - 1} more` : `On the visit list: ${here.state}`;
+  $("visits-text").textContent = text;
+}
+async function openNext() {
+  const next = st.visits.todo.find((v) => v.id !== st.visits.here?.id);
+  if (next) await api.tabs.create({ url: next.url });
+  window.close();
 }
 
 async function search() {
@@ -156,6 +186,7 @@ async function send() {
   try {
     await ask({ cmd: "send", case: $("case").value, node: n.id, page: { url: p.url, title: p.title }, nodes, links, screenshot });
     say(`Sent ${ticked.length} finding${ticked.length === 1 ? "" : "s"} and the page. Review them in Mnemosyne.`, "ok");
+    showVisits(true);
   } catch (e) {
     say("Not sent: " + (e.message || e), "err");
   } finally {
@@ -171,6 +202,7 @@ $("q").addEventListener("input", () => {
 $("case").addEventListener("change", async () => {
   await api.storage.local.set({ case: $("case").value });
   $("node-clear").click();
+  await loadVisits();
 });
 $("node-clear").addEventListener("click", () => {
   st.node = null;
@@ -179,6 +211,7 @@ $("node-clear").addEventListener("click", () => {
   $("q").parentElement.hidden = false;
   $("q").focus();
 });
+$("next").addEventListener("click", () => openNext().catch((e) => say(e.message, "err")));
 $("read").addEventListener("click", () => read().catch((e) => say(e.message, "err")));
 $("send").addEventListener("click", () => send().catch((e) => say(e.message, "err")));
 $("all").addEventListener("click", () => document.querySelectorAll("#items input").forEach((c) => (c.checked = true)));

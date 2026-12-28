@@ -6,7 +6,8 @@ for the browser (`manifest.firefox.json` or `manifest.chromium.json`) and regist
 the native messaging host `io.github.ozqurba.mnemosyne`.
 
 - `popup.html`, `popup.js`, `popup.css`: the only page. Talks to the app with
-  `runtime.sendNativeMessage`: `hello`, `cases`, `nodes`, `context`, `send`.
+  `runtime.sendNativeMessage`: `hello`, `cases`, `nodes`, `context`, `visits` (the visit list,
+  read-only), `send`. **Open next** opens the next listed page with `tabs.create`.
 - `reader.js`: `readPage()`, run in the tab with `scripting.executeScript` when you press
   **Read this page**. It only reads the page.
 

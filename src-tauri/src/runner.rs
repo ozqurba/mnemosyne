@@ -166,6 +166,9 @@ impl Procs {
                 .join(" ")
         });
         std::fs::write(dir.join("command.txt"), format!("{command}\n")).map_err(|e| e.to_string())?;
+        // What ran on what: Leads reads it to know which checks were done.
+        let rec = serde_json::json!({ "tool": tool, "kind": kind, "value": value, "started_utc": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string() });
+        std::fs::write(dir.join("run.json"), rec.to_string()).map_err(|e| e.to_string())?;
 
         let mut child = Command::new(&plan.program)
             .args(&plan.args)

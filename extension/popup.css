@@ -22,3 +22,4 @@ button.link { border: 0; background: none; color: #1e5fd2; padding: 0; }
 h3 { font-size: 12px; margin: 6px 0 2px; }
 .check { display: flex; gap: 6px; align-items: center; color: #111; }
 .row { margin: 2px 0; }
+.visits { display: flex; gap: 6px; align-items: baseline; justify-content: space-between; margin: 2px 0 4px; padding: 3px 6px; background: #f6f6f6; border-radius: 4px; }

@@ -71,6 +71,16 @@ CREATE TABLE IF NOT EXISTS card_link (
   entity_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
   PRIMARY KEY (card_id, entity_id)
 );
+CREATE TABLE IF NOT EXISTS visit (
+  id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  key TEXT NOT NULL UNIQUE,
+  entity_id INTEGER REFERENCES entity(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'todo' CHECK (state IN ('todo', 'done', 'skipped')),
+  added_utc TEXT NOT NULL,
+  done_utc TEXT NOT NULL DEFAULT ''
+);
 "#;
 
 const MANIFEST_HEADER: &str = "file,sha256,source_url,archive_url,captured_at_utc,captured_by,note\n";
@@ -289,7 +299,7 @@ impl Case {
         Ok(case)
     }
 
-    fn meta(&self, key: &str) -> Res<String> {
+    pub fn meta(&self, key: &str) -> Res<String> {
         Ok(self
             .conn
             .query_row("SELECT value FROM meta WHERE key=?1", [key], |r| r.get(0))

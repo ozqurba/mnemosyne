@@ -14,6 +14,7 @@ mod browser;
 mod keys;
 mod bridge;
 mod extension;
+mod visits;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -713,6 +714,12 @@ fn inbox_take(s: State<AppState>) -> Res<Option<InboxItem>> {
         match parsed {
             Ok(mut b) => {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
+                // A page read with the extension is ticked off the visit list.
+                if b.tool == "browser" {
+                    if let Some(url) = b.detail.strip_prefix("browser extension: ") {
+                        let _ = c.visit_done_url(url);
+                    }
+                }
                 let photo = match inbox::evidence_of(&text) {
                     Some(ev) => browser_evidence(c, &ev).map_err(|e| b.notes.push(format!("Screenshot not kept: {e}"))).is_ok(),
                     None => false,
@@ -729,6 +736,59 @@ fn inbox_take(s: State<AppState>) -> Res<Option<InboxItem>> {
     })
 }
 
+// ---------- leads and the visit list (M18) ----------
+
+#[tauri::command]
+fn visits_list(s: State<AppState>) -> Res<Vec<visits::Visit>> {
+    with_case(&s, |c| c.visits())
+}
+
+#[tauri::command]
+fn visit_add(s: State<AppState>, urls: Vec<String>, entity_id: Option<i64>, reason: String) -> Res<usize> {
+    with_case(&s, |c| {
+        let mut n = 0;
+        for u in &urls {
+            c.visit_add(u, entity_id, &reason)?;
+            n += 1;
+        }
+        Ok(n)
+    })
+}
+
+#[tauri::command]
+fn visit_set(s: State<AppState>, id: i64, state: String) -> Res<visits::Visit> {
+    with_case(&s, |c| c.visit_set(id, &state))
+}
+
+#[tauri::command]
+fn visit_delete(s: State<AppState>, id: i64) -> Res<()> {
+    with_case(&s, |c| c.visit_delete(id))
+}
+
+/// Which tools already ran on which values in this case.
+#[tauri::command]
+fn runs_done(s: State<AppState>) -> Res<Vec<visits::RunRec>> {
+    with_case(&s, |c| Ok(visits::runs_done(&c.dir)))
+}
+
+/// Leads the user put aside, kept with the case.
+#[tauri::command]
+fn leads_ignored(s: State<AppState>) -> Res<Vec<String>> {
+    with_case(&s, |c| Ok(serde_json::from_str(&c.meta("leads_ignored")?).unwrap_or_default()))
+}
+
+#[tauri::command]
+fn leads_ignore(s: State<AppState>, id: String, on: bool) -> Res<()> {
+    with_step(&s, if on { "Put a lead aside" } else { "Bring a lead back" }, |c| {
+        let mut v: Vec<String> = serde_json::from_str(&c.meta("leads_ignored")?).unwrap_or_default();
+        v.retain(|x| x != &id);
+        if on {
+            v.push(id);
+        }
+        c.set_meta("leads_ignored", &serde_json::to_string(&v).map_err(|e| e.to_string())?)
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -740,7 +800,8 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove,
+            visits_list, visit_add, visit_set, visit_delete, runs_done, leads_ignored, leads_ignore
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

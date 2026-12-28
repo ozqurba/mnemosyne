@@ -87,6 +87,7 @@
       for (let i = 0; i < 20; i++) {
         const item = await api.inboxTake();
         if (!item) break;
+        app.leadsTick++;
         if (item.photo) await reload();
         if (item.error) toast(`imports/${item.file}: ${item.error} (moved to imports/failed/)`, true);
         else if (item.batch && batchUseful(item.batch)) review(item.batch);
@@ -177,6 +178,7 @@
         const r = app.runs.find((r) => r.id === d.id);
         if (!r) return;
         r.ended = Date.now();
+        app.leadsTick++;
         r.batch = d.batch;
         r.error = d.error;
         r.state = d.cancelled ? "cancelled" : d.batch ? "done" : "failed";

@@ -2,7 +2,7 @@
   import ToolLibrary from "./ToolLibrary.svelte";
   import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
   import { untrack } from "svelte";
-  import { app, act, ask, entityById, cardById, nameOf, toast, openLink } from "./state.svelte";
+  import { app, act, ask, entityById, cardById, nameOf, toast, openLink, runToolOn } from "./state.svelte";
   import { linksOf } from "./links";
   import { errText, type ToolInfo } from "./api";
   import { visible, shortestPath, mostConnected, brokers, groups } from "./analysis";
@@ -29,36 +29,19 @@
     }
   }
 
-  async function runTool(t: ToolInfo, e: Entity) {
-    if (t.active) {
-      const yes = await ask(
-        `${t.name} connects to ${e.value} itself, from your IP address (or VPN). The target can see and log it.\n\nScan only what you may scan.`,
-        `Run ${t.name}`,
-      );
-      if (!yes) return;
-    }
-    if (t.custom && !t.trusted) {
-      const yes = await ask(
-        `Run a tool from your tools folder?\n\n${t.file}\n\nIt runs this on your computer, with the node's value in place of {value}:\n\n${t.command}\n\nOnly approve files you wrote or have read. If the file changes, you are asked again.`,
-        "Approve and run",
-      );
-      if (!yes) return;
-      try {
-        await api.toolTrust(t.id);
-      } catch (x) {
-        return toast(errText(x), true);
-      }
-      loadTools();
-    }
+  async function addVisit(url: string, e: Entity) {
     try {
-      const r = await api.toolRun(t.id, e.type, e.value);
-      app.runs.push({ ...r, lines: [], state: "running", started: Date.now(), ended: null, error: null, batch: null });
-      app.dock.open = true;
-      app.dock.tab = "runs";
-      app.dock.run = r.id; // show the new run's output
+      await api.visitAdd([url], e.id, "");
+      app.leadsTick++;
+      toast("On the visit list (Leads tab)");
     } catch (x) {
       toast(errText(x), true);
     }
+  }
+
+  async function runTool(t: ToolInfo, e: Entity) {
+    await runToolOn(t, e);
+    if (t.custom) loadTools();
   }
 
   // ---- case ----
@@ -255,7 +238,10 @@
       <h3>Open in browser</h3>
       <div class="open">
         {#each entLinks2 as u (u)}
-          <button class="ghost text" title={`${u}\nOpens in the browser you picked`} onclick={() => openLink(u)}>↗ {u.replace(/^https?:\/\//, "")}</button>
+          <span class="orow">
+            <button class="ghost text" title={`${u}\nOpens in the browser you picked`} onclick={() => openLink(u)}>↗ {u.replace(/^https?:\/\//, "")}</button>
+            <button class="ghost small muted" title="Put it on the visit list (Leads tab, below)" onclick={() => addVisit(u, entity)}>+ visit list</button>
+          </span>
         {/each}
       </div>
     {/if}
@@ -501,6 +487,8 @@
   .who .dot { display: inline-block; width: 9px; height: 9px; border: 2px solid; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .open { display: flex; flex-direction: column; align-items: flex-start; }
   .open button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1e5fd2; padding: 2px 4px; }
+  .orow { display: flex; align-items: center; max-width: 100%; min-width: 0; }
+  .open .orow button.muted { color: var(--muted); flex: none; font-size: 11px; }
   .legend { padding: 1px 2px; font-size: 13px; }
   .legend.off { opacity: 0.4; text-decoration: line-through; }
   .steps { margin-top: 8px; border-left: 3px solid #d23030; padding-left: 6px; }
