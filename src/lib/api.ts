@@ -40,7 +40,7 @@ export type Card = {
   entities: number[];
 };
 
-export type Source = { id: number; tool: string; detail: string; created_utc: string };
+export type Source = { id: number; entity_id: number | null; link_id: number | null; tool: string; detail: string; created_utc: string };
 export type Graph = { entities: Entity[]; links: Link[]; cards: Card[] };
 export type CaseInfo = { slug: string; title: string; question: string; dir: string };
 export type Position = { kind: "entity" | "card"; id: number; x: number; y: number };
@@ -181,6 +181,11 @@ export const api = {
   runsDone: () => invoke<RunRec[]>("runs_done"),
   leadsIgnored: () => invoke<string[]>("leads_ignored"),
   leadsIgnore: (id: string, on: boolean) => invoke<void>("leads_ignore", { id, on }),
+  sourcesAll: () => invoke<Source[]>("sources_all"),
+  /** Without `text`: read it; with: save it. */
+  reportSummary: (text: string | null) => invoke<string>("report_summary", { text }),
+  reportWrite: (html: string, cards: number[]) => invoke<string>("report_write", { html, cards }),
+  reportOpen: (path: string) => invoke<void>("report_open", { path }),
   inboxTake: () => invoke<{ file: string; batch: Batch | null; error: string | null; photo: boolean } | null>("inbox_take"),
 };
 

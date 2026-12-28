@@ -141,9 +141,9 @@ Each milestone ends with something I can open and use.
 | M16 | Your own keys | API keys in the system's key store (Secret Service / Keychain / Credential Manager), given to tools as environment variables; VirusTotal, Shodan, Hunter, HaveIBeenPwned, SecurityTrails, IntelX | done: web APIs get the key through curl's input; AbuseIPDB and GreyNoise instead of IntelX (its search takes two calls) |
 | M17 | Browser extension | Firefox and Chromium; native messaging, no open port; pick case and node, the page is read for emails, names, profiles, phones…, matched against what the node already has, and sent to the review window with the page as evidence; install from the app | done: one popup, no background script, permissions only activeTab, scripting, nativeMessaging, storage; the host is the app's own binary; fixed Chromium id from a key in the manifest; Firefox needs signing to stay installed |
 | M18 | Leads | Rules that point at what was missed (username not searched on other sites, email not checked, same avatar on two accounts…) and a visit list worked through with the extension; no headless crawling | done: 9 rules in `leads.ts` (pure, tested), one action each, put aside per case; visit list in the case database (not in undo), ticked off when the extension sends the page; the host only reads it; runs now leave `run.json` |
-| M19 | Case report | PDF/HTML report of chosen nodes, evidence, timeline and sources | next |
+| M19 | Case report | PDF/HTML report of chosen nodes, evidence, timeline and sources | done: one HTML page built in `report.ts` (pure, tested, everything escaped, no scripts or remote loads), photos copied after a SHA-256 check, findings kept with the case; PDF by printing |
 
-Later, optional: AI help with your own key or a local model (case data goes to that provider; off by default).
+Next, optional: AI help with your own key or a local model (case data goes to that provider; off by default).
 Parked for later: working on one case with several people; very large graphs (WebGL drawing, folding).
 
 How M4 and M5 work now: every result (a tool run or text sent from the terminal) becomes a

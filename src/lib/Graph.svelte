@@ -4,11 +4,13 @@
   import { api, fileUrl, typeColor, guessType, ENTITY_TYPES, type Position } from "./api";
   import { app, act, ask, plural, toast, undoRedo, entityById, cardById, nameOf, type Sel } from "./state.svelte";
   import ExportDialog from "./ExportDialog.svelte";
+  import ReportDialog from "./ReportDialog.svelte";
   import { visible, filterActive, NO_FILTER } from "./analysis";
   let filtering = $state(false);
   const typesOnBoard = $derived([...new Set(app.graph.entities.map((e) => e.type))].sort());
   const shown = $derived(visible(app.graph, app.filter));
   let exporting = $state(false);
+  let reporting = $state(false);
 
   let box: HTMLDivElement = $state()!;
   let cy: Core;
@@ -589,6 +591,7 @@
     <button onclick={() => (filtering = !filtering)} class:on={filterActive(app.filter)} title="Show only some types, confidence or dates">Filter{filterActive(app.filter) ? " •" : ""}</button>
     <span class="sep"></span>
     <button onclick={() => (exporting = true)} disabled={!app.graph.entities.length} title="PNG, SVG, CSV, Constellation">Export</button>
+    <button onclick={() => (reporting = true)} disabled={!app.graph.entities.length} title="One page with findings, nodes, evidence, timeline and sources">Report</button>
   </div>
   {#if filtering}
     <div class="filterbar">
@@ -617,6 +620,7 @@
     </div>
   {/if}
   {#if exporting && cy}<ExportDialog {cy} onclose={() => (exporting = false)} />{/if}
+  {#if reporting && cy}<ReportDialog {cy} onclose={() => (reporting = false)} />{/if}
 
   <div class="stage">
   <div

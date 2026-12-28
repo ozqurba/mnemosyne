@@ -15,6 +15,7 @@ mod keys;
 mod bridge;
 mod extension;
 mod visits;
+mod report;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -789,6 +790,33 @@ fn leads_ignore(s: State<AppState>, id: String, on: bool) -> Res<()> {
     })
 }
 
+// ---------- case report (M19) ----------
+
+#[tauri::command]
+fn sources_all(s: State<AppState>) -> Res<Vec<Source>> {
+    with_case(&s, report::all_sources)
+}
+
+/// The investigator's own summary at the top of the report, kept with the case.
+#[tauri::command]
+fn report_summary(s: State<AppState>, text: Option<String>) -> Res<String> {
+    match text {
+        Some(t) => with_case(&s, |c| c.untracked(|| c.set_meta("report_summary", &t)).map(|_| t)),
+        None => with_case(&s, |c| c.meta("report_summary")),
+    }
+}
+
+#[tauri::command]
+fn report_write(s: State<AppState>, html: String, cards: Vec<i64>) -> Res<String> {
+    with_case(&s, |c| report::write(c, &html, &cards).map(|p| p.to_string_lossy().to_string()))
+}
+
+/// Open a report with the system's program for HTML files (it loads nothing from the web).
+#[tauri::command]
+fn report_open(s: State<AppState>, path: String) -> Res<()> {
+    with_case(&s, |c| platform::open_folder(&report::check_report(c, &path)?))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -801,7 +829,8 @@ pub fn run() {
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
             export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove,
-            visits_list, visit_add, visit_set, visit_delete, runs_done, leads_ignored, leads_ignore
+            visits_list, visit_add, visit_set, visit_delete, runs_done, leads_ignored, leads_ignore,
+            sources_all, report_summary, report_write, report_open
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {
