@@ -10,6 +10,8 @@ npm ci
 npm run tauri build -- --no-bundle
 
 install -Dm755 src-tauri/target/release/mnemosyne "$HOME/.local/bin/mnemosyne"
+# `mnemo push …` sends data from scripts and the shell to the open case.
+ln -sf mnemosyne "$HOME/.local/bin/mnemo"
 install -Dm644 src-tauri/icons/icon.png "$HOME/.local/share/icons/hicolor/128x128/apps/mnemosyne.png"
 install -Dm644 packaging/mnemosyne.desktop "$HOME/.local/share/applications/mnemosyne.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$HOME/.local/share/applications" || true
@@ -17,3 +19,4 @@ command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q "$HOME/.
 
 echo "Installed. Start it from the app menu or run: mnemosyne"
 echo "Open a case directly: mnemosyne --case <slug>"
+echo "Send data from the shell: mnemo push --help"

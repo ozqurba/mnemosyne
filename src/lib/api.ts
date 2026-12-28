@@ -105,7 +105,18 @@ export const api = {
   runCancel: (id: number) => invoke<void>("run_cancel", { id }),
   clipboardText: () => invoke<string>("clipboard_text"),
   clipboardSetText: (text: string) => invoke<void>("clipboard_set_text", { text }),
+  /** Tables + Constellation CSV in a new exports/<time>/ folder; returns the folder. */
+  exportTables: (skipPeople: boolean) => invoke<string>("export_tables", { skipPeople }),
+  /** Save a picture into an export folder ("" = a new one); returns the folder. */
+  exportFile: (bytes: Uint8Array, dir: string, name: string) =>
+    invoke<string>("export_file", bytes, { headers: { "x-dir": dir, "x-name": name } }),
+  openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  photoDataUrl: (path: string) => invoke<string>("photo_data_url", { path }),
+  inboxTake: () => invoke<{ file: string; batch: Batch | null; error: string | null } | null>("inbox_take"),
 };
+
+/** Types left out by "Leave out people" (same list as the Rust side). */
+export const PEOPLE = ["Person", "Email", "Username", "Account", "Phone"];
 
 export const fileUrl = (path: string) => (path ? convertFileSrc(path) : "");
 
@@ -129,6 +140,24 @@ export function typeColor(t: string): string {
   return "#57606a";
 }
 
+/** Second-level suffixes that still hold registrable domains (example.com.tr). Same idea as the Rust side. */
+const TWO_PART = new Set([
+  "com.tr", "org.tr", "net.tr", "gov.tr", "edu.tr", "k12.tr", "bel.tr", "av.tr", "gen.tr", "biz.tr", "info.tr", "web.tr", "tsk.tr", "pol.tr",
+  "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "ltd.uk", "plc.uk", "net.uk",
+  "com.au", "net.au", "org.au", "edu.au", "gov.au", "co.nz", "org.nz", "govt.nz",
+  "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp", "co.kr", "or.kr", "com.cn", "net.cn", "org.cn", "gov.cn",
+  "com.br", "net.br", "org.br", "gov.br", "com.ar", "com.mx", "com.co", "com.pe", "com.ve",
+  "co.in", "net.in", "org.in", "gov.in", "ac.in", "co.za", "org.za", "gov.za", "ac.za",
+  "com.sg", "com.my", "com.hk", "com.tw", "co.id", "co.il", "org.il", "ac.il", "co.th",
+  "com.ua", "org.ua", "gov.ua", "com.ru", "org.ru", "com.pl", "com.eg", "com.sa", "com.pk", "com.ng",
+  "gov.ir", "ac.ir", "co.ir", "com.az", "com.cy", "ac.cy", "gov.cy",
+]);
+export function domainOrHost(name: string): "Domain" | "Host" {
+  const l = name.trim().replace(/\.$/, "").toLowerCase().split(".");
+  const base = l.length >= 2 && TWO_PART.has(l.slice(-2).join(".")) ? 3 : 2;
+  return l.length > base ? "Host" : "Domain";
+}
+
 /** Best guess of the node type from what was typed; null when unsure. */
 export function guessType(v: string): string | null {
   const s = v.trim();
@@ -142,7 +171,7 @@ export function guessType(v: string): string | null {
   if (/^([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$/i.test(s)) return "Hash";
   if (/^\+?[\d\s().-]{7,}$/.test(s)) return "Phone";
   if (/^@?[\w.]{2,30}$/.test(s) && s.startsWith("@")) return "Username";
-  if (/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s)) return s.split(".").length > 2 ? "Host" : "Domain";
+  if (/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s)) return domainOrHost(s);
   return null;
 }
 

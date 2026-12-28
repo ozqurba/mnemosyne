@@ -471,12 +471,14 @@ impl Case {
         Ok(())
     }
 
+    /// Sources of one node or one link; with both None, every source in the case.
     pub fn sources(&self, entity_id: Option<i64>, link_id: Option<i64>) -> Res<Vec<Source>> {
         let mut st = self
             .conn
             .prepare(
                 "SELECT id,entity_id,link_id,tool,detail,created_utc FROM source
-                 WHERE (?1 IS NOT NULL AND entity_id=?1) OR (?2 IS NOT NULL AND link_id=?2) ORDER BY id",
+                 WHERE (?1 IS NOT NULL AND entity_id=?1) OR (?2 IS NOT NULL AND link_id=?2)
+                    OR (?1 IS NULL AND ?2 IS NULL) ORDER BY id",
             )
             .map_err(err)?;
         let rows = st

@@ -24,6 +24,8 @@ export const app = $state({
   ask: null as { message: string; ok: string; resolve: (yes: boolean) => void } | null,
   /** Candidates waiting for review before they go on the graph. */
   preview: null as Batch | null,
+  /** Reviews waiting their turn (files from imports/ while another review is open). */
+  queue: [] as Batch[],
   /** Bottom dock: terminals and tool runs. */
   dock: { open: false, tab: "runs" as string, height: 260, run: null as number | null },
   runs: [] as Run[],

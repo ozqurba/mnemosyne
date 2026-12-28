@@ -3,6 +3,8 @@
   import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from "cytoscape";
   import { api, fileUrl, typeColor, guessType, ENTITY_TYPES, type Position } from "./api";
   import { app, act, ask, plural, toast, entityById, cardById, nameOf, type Sel } from "./state.svelte";
+  import ExportDialog from "./ExportDialog.svelte";
+  let exporting = $state(false);
 
   let box: HTMLDivElement = $state()!;
   let cy: Core;
@@ -154,14 +156,23 @@
       // Put the card on the side of the node that faces away from its neighbours.
       const a = anchor.position();
       const nb = anchor.neighborhood("node.entity").nodes();
-      let dx = 1, dy = -0.4;
+      let away = -0.38; // up-right by default
       if (nb.length) {
         const cx = nb.toArray().reduce((t: number, n) => t + (n as NodeSingular).position("x"), 0) / nb.length;
         const cyy = nb.toArray().reduce((t: number, n) => t + (n as NodeSingular).position("y"), 0) / nb.length;
-        const len = Math.hypot(a.x - cx, a.y - cyy) || 1;
-        dx = (a.x - cx) / len; dy = (a.y - cyy) / len;
+        // Neighbours all around (centroid on the node itself): keep the default side.
+        if (Math.hypot(a.x - cx, a.y - cyy) > 20) away = Math.atan2(a.y - cyy, a.x - cx);
       }
-      const p = { x: a.x + dx * 130 + siblings * 30, y: a.y + dy * 110 + siblings * 85 };
+      // First free spot, turning away from the neighbours, then further out.
+      const others = cy.nodes().filter((n) => n.id() !== `c${c.id}`).toArray().map((n) => ({ ...(n as NodeSingular).position() }));
+      let p = { x: a.x + Math.cos(away) * 140, y: a.y + Math.sin(away) * 120 + siblings * 85 };
+      search: for (let r = 140; r < 1200; r += 70) {
+        for (let k = 0; k < 16; k++) {
+          const ang = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+          const q = { x: a.x + Math.cos(ang) * r, y: a.y + Math.sin(ang) * r * 0.85 };
+          if (others.every((o) => Math.abs(o.x - q.x) > 95 || Math.abs(o.y - q.y) > 70)) { p = q; break search; }
+        }
+      }
       cy.getElementById(`c${c.id}`).position(p);
       moved.push({ kind: "card", id: c.id, ...p });
     }
@@ -316,7 +327,7 @@
   }
 
   function onKey(ev: KeyboardEvent) {
-    if (app.ask) return;
+    if (app.ask || app.preview || exporting) return;
     const t = ev.target as HTMLElement;
     if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -508,7 +519,10 @@
     </select>
     <button onclick={runLayout}>Arrange</button>
     <button onclick={() => fitView()} title="Fit (F)">Fit</button>
+    <span class="sep"></span>
+    <button onclick={() => (exporting = true)} disabled={!app.graph.entities.length} title="PNG, SVG, CSV, Constellation">Export</button>
   </div>
+  {#if exporting && cy}<ExportDialog {cy} onclose={() => (exporting = false)} />{/if}
 
   <div
     class="cy"

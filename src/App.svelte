@@ -9,7 +9,7 @@
   import Dock from "./lib/Dock.svelte";
   import ImportPreview from "./lib/ImportPreview.svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { batchUseful, type RunDone } from "./lib/api";
+  import { batchUseful, type RunDone, type Batch } from "./lib/api";
 
   let cases = $state<CaseInfo[]>([]);
   let root = $state("");
@@ -39,7 +39,7 @@
 
   async function open(slug: string) {
     try {
-      if (app.caseInfo && app.caseInfo.slug !== slug) app.preview = null; // a review belongs to its case
+      if (app.caseInfo && app.caseInfo.slug !== slug) { app.preview = null; app.queue = []; } // reviews belong to their case
       app.caseInfo = await api.caseOpen(slug);
       app.selection = [];
       localStorage.setItem("last-case", slug);
@@ -61,6 +61,35 @@
       await loadCases();
     } catch (e) {
       toast(errText(e), true);
+    }
+  }
+
+  /** Show a review now, or queue it behind the one that is open. */
+  function review(b: Batch) {
+    if (app.preview || app.ask) app.queue.push(b);
+    else app.preview = b;
+  }
+  $effect(() => {
+    if (!app.preview && !app.ask && app.queue.length) app.preview = app.queue.shift()!;
+  });
+
+  /** Files dropped into imports/ (by `mnemo push` or by hand) come in one at a time. */
+  let polling = false;
+  async function pollInbox() {
+    if (!app.caseInfo || polling) return;
+    polling = true;
+    try {
+      for (let i = 0; i < 20; i++) {
+        const item = await api.inboxTake();
+        if (!item) break;
+        if (item.error) toast(`imports/${item.file}: ${item.error} (moved to imports/failed/)`, true);
+        else if (item.batch && batchUseful(item.batch)) review(item.batch);
+        else toast(`imports/${item.file}: nothing new`);
+      }
+    } catch {
+      /* the case may have closed meanwhile */
+    } finally {
+      polling = false;
     }
   }
 
@@ -132,16 +161,17 @@
         r.error = d.error;
         r.state = d.cancelled ? "cancelled" : d.batch ? "done" : "failed";
         if (d.batch && !batchUseful(d.batch)) toast(`${d.tool}: nothing new found for ${d.value}`);
-        else if (d.batch && !app.preview && !app.ask) app.preview = d.batch;
-        else if (d.batch) toast(`${d.tool} finished: ${d.batch.notes[0] ?? ""}`);
+        else if (d.batch) review(d.batch);
         else if (!d.cancelled) toast(`${d.tool}: ${d.error ?? "failed"}`, true);
       }),
     ];
+    const inboxTimer = setInterval(pollInbox, 2500);
     const onResize = () => (winW = window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("resize", onResize);
       clearInterval(t);
+      clearInterval(inboxTimer);
       window.removeEventListener("keydown", onKeyPaste);
       unsub.forEach((u) => u.then((f) => f()));
     };
@@ -202,7 +232,7 @@
     <div class="toast" class:error={app.toastError}>{app.toast}</div>
   {/if}
   {#if app.viewerCard !== null}<Viewer />{/if}
-  {#if app.preview}<ImportPreview />{/if}
+  {#if app.preview}{#key app.preview}<ImportPreview />{/key}{/if}
   {#if app.ask}
     <div class="ask-back" role="presentation" onclick={() => app.ask?.resolve(false)}>
       <div class="ask" role="alertdialog" aria-label="Confirm" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>

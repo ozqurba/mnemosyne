@@ -2,6 +2,8 @@ mod db;
 mod adapters;
 mod import;
 mod runner;
+mod export;
+mod inbox;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -24,6 +26,16 @@ fn root() -> PathBuf {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     let p = home.join("panopticon").join("evidence");
     if p.exists() { p } else { home.join("mnemosyne-cases") }
+}
+
+/// `mnemo push …` (or `mnemosyne push …`): write into a case's imports/ folder and exit.
+pub fn push_cli(args: &[String]) -> i32 {
+    inbox::push(&root(), args)
+}
+
+/// Remember the open case, so `mnemo push` without --case sends there.
+fn mark_current(c: &Case) {
+    let _ = std::fs::write(root().join(".current-case"), &c.slug);
 }
 
 /// Let the window show photos from this case folder, wherever it lives.
@@ -65,6 +77,7 @@ fn cases_list() -> Res<Vec<CaseInfo>> {
 fn case_create(app: AppHandle, s: State<AppState>, title: String) -> Res<CaseInfo> {
     let c = Case::create(&root(), &title)?;
     allow_assets(&app, &c)?;
+    mark_current(&c);
     let info = c.info()?;
     *s.case.lock().map_err(|e| e.to_string())? = Some(c);
     Ok(info)
@@ -78,6 +91,7 @@ fn case_open(app: AppHandle, s: State<AppState>, slug: String) -> Res<CaseInfo> 
     }
     let c = Case::open(&dir)?;
     allow_assets(&app, &c)?;
+    mark_current(&c);
     let info = c.info()?;
     *s.case.lock().map_err(|e| e.to_string())? = Some(c);
     Ok(info)
@@ -281,6 +295,118 @@ fn clipboard_set_text(text: String) -> Res<()> {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| e.to_string())
 }
 
+// ---------------- export and inbox ----------------
+
+/// Write the tables and the Constellation CSV into a new exports/<time>/ folder.
+#[tauri::command]
+fn export_tables(s: State<AppState>, skip_people: bool) -> Res<String> {
+    with_case(&s, |c| {
+        let dir = export::new_dir(&c.dir)?;
+        export::tables(c, &dir, skip_people)?;
+        Ok(dir.to_string_lossy().to_string())
+    })
+}
+
+/// Save a picture made in the window (PNG or SVG) into an export folder of this case.
+#[tauri::command]
+fn export_file(s: State<AppState>, request: tauri::ipc::Request<'_>) -> Res<String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected raw bytes".into());
+    };
+    let h = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (dir, name) = (h("x-dir"), h("x-name"));
+    if name.is_empty() || name.contains('/') || name.starts_with('.') {
+        return Err("Bad file name".into());
+    }
+    with_case(&s, |c| {
+        let exports = c.dir.join("exports");
+        let d = PathBuf::from(&dir);
+        // Only inside this case's exports folder.
+        let d = if dir.is_empty() { export::new_dir(&c.dir)? } else { d };
+        let canon = d.canonicalize().map_err(|e| e.to_string())?;
+        if !canon.starts_with(exports.canonicalize().map_err(|e| e.to_string())?) {
+            return Err("Exports go inside the case's exports folder".into());
+        }
+        std::fs::write(canon.join(&name), bytes).map_err(|e| e.to_string())?;
+        Ok(canon.to_string_lossy().to_string())
+    })
+}
+
+/// A photo of this case as a data: URL. Pictures made from the graph need it: an
+/// image from the asset protocol makes the canvas "insecure" to read back.
+#[tauri::command]
+fn photo_data_url(s: State<AppState>, path: String) -> Res<String> {
+    use base64::Engine;
+    with_case(&s, |c| {
+        let canon = PathBuf::from(&path).canonicalize().map_err(|e| e.to_string())?;
+        if !canon.starts_with(c.dir.canonicalize().map_err(|e| e.to_string())?) {
+            return Err("Only photos of the open case".into());
+        }
+        let ext = canon.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let mime = match ext.as_str() {
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "svg" => "image/svg+xml",
+            "bmp" => "image/bmp",
+            _ => "image/png",
+        };
+        let bytes = std::fs::read(&canon).map_err(|e| e.to_string())?;
+        Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    })
+}
+
+/// Open a folder of this case in the file manager.
+#[tauri::command]
+fn open_folder(s: State<AppState>, path: String) -> Res<()> {
+    let p = PathBuf::from(&path);
+    with_case(&s, |c| {
+        let canon = p.canonicalize().map_err(|e| e.to_string())?;
+        if !canon.starts_with(c.dir.canonicalize().map_err(|e| e.to_string())?) || !canon.is_dir() {
+            return Err("Only folders of the open case".into());
+        }
+        std::process::Command::new("xdg-open")
+            .arg(&canon)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open the file manager: {e}"))
+    })
+}
+
+#[derive(serde::Serialize)]
+struct InboxItem {
+    file: String,
+    batch: Option<Batch>,
+    error: Option<String>,
+}
+
+/// Take the oldest file waiting in imports/, read it, and file it away.
+#[tauri::command]
+fn inbox_take(s: State<AppState>) -> Res<Option<InboxItem>> {
+    with_case(&s, |c| {
+        let Some(path) = inbox::next_file(&c.dir) else { return Ok(None) };
+        let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let parsed = std::fs::read(&path)
+            .map_err(|e| e.to_string())
+            .map(|b| String::from_utf8_lossy(&b).to_string())
+            .and_then(|t| inbox::parse(&file, &t));
+        match parsed {
+            Ok(mut b) => {
+                c.annotate(&mut b)?;
+                inbox::file_away(&path, None)?;
+                Ok(Some(InboxItem { file, batch: Some(b), error: None }))
+            }
+            Err(e) => {
+                inbox::file_away(&path, Some(&e))?;
+                Ok(Some(InboxItem { file, batch: None, error: Some(e) }))
+            }
+        }
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -291,7 +417,8 @@ pub fn run() {
             sources_get, positions_save, note_add, photo_add, photo_add_path,
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
-            tool_run, run_cancel, clipboard_text, clipboard_set_text
+            tool_run, run_cancel, clipboard_text, clipboard_set_text,
+            export_tables, export_file, open_folder, inbox_take, photo_data_url
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

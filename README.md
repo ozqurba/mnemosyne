@@ -83,6 +83,41 @@ nothing to use the recent output) and press **Send to graph**: domains, hosts, I
 ASNs, URLs, emails, hashes and wallets are picked out (defanged `hxxp`/`[.]` too) and shown in the
 same review window. If one node is selected, the new nodes can be linked to it.
 
+### Sending data from outside: `imports/` and `mnemo push`
+
+Any file dropped into a case's `imports/` folder shows up in the review window within a few
+seconds (or the next time the case is opened). The format is recognised from the content:
+Sherlock CSV, Holehe CSV, Maigret `--json simple`, SpiderFoot JSON, a Constellation CSV (as
+exported here or by `tools/sf2constellation`), Mnemosyne JSON, or any text, from which
+indicators are picked out. Handled files move to `imports/done/`; unreadable ones to
+`imports/failed/` with a `.why.txt`.
+
+`mnemo push` (installed next to `mnemosyne`) writes into that folder for you:
+
+```bash
+mnemo push Domain example.org example.net            # nodes by hand
+mnemo push Domain example.org --link-to "IP|192.0.2.1" --as "resolves to"
+some-command | mnemo push - --from "my script"       # text on stdin
+mnemo push report_alice_simple.json                  # a tool's output file
+mnemo push --help
+```
+
+It sends to the case open in the app last, or to `--case SLUG`. A script can write JSON:
+`{"tool": "my script", "nodes": [{"type": "Domain", "value": "example.org"}],
+"links": [{"from": "Domain|example.org", "to": "IP|192.0.2.1", "label": "resolves to"}]}`.
+
+### Export
+
+**Export** in the graph toolbar writes into `exports/<time>/` of the case:
+
+- `graph.png` (2× size) and `graph.svg`, with the photos embedded
+- `nodes.csv`, `links.csv`, `evidence.csv` (with SHA-256)
+- `constellation.csv`: in Constellation, File → Import → From File, Analytic Graph. Columns
+  are the same as `tools/sf2constellation`, so a saved import template fits.
+
+**Leave out people** drops Person, Email, Username, Account and Phone nodes, and the links and
+photos that only touch them, from every file. The folder's `README.txt` says when it was used.
+
 Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and written to the case's
 `MANIFEST.csv` with its UTC time. Removing a photo from the board never deletes the file.
 
@@ -91,6 +126,8 @@ Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and writt
 ```
 <root>/<slug>/mnemosyne.db   SQLite: nodes, links, sources, photos, notes
 <root>/<slug>/shots/         original screenshots
+<root>/<slug>/imports/       inbox: files dropped here (or by mnemo push) go to the review window
+<root>/<slug>/exports/       one folder per export
 <root>/<slug>/runs/          one folder per tool run: command.txt, stdout.txt, stderr.txt, the tool's report
 <root>/<slug>/MANIFEST.csv   file,sha256,source_url,archive_url,captured_at_utc,captured_by,note
 ```
@@ -98,4 +135,4 @@ Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and writt
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`).

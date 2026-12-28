@@ -23,6 +23,16 @@ fn linux_display_defaults() {
 }
 
 fn main() {
+    // `mnemosyne push …`, or `mnemo push …` through the mnemo link: no window.
+    let args: Vec<String> = std::env::args().collect();
+    let prog = args.first().and_then(|a| std::path::Path::new(a).file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if args.get(1).map(String::as_str) == Some("push") {
+        std::process::exit(mnemosyne_lib::push_cli(&args[2..]));
+    }
+    if prog == "mnemo" {
+        eprintln!("Usage: mnemo push …   (mnemo push --help)");
+        std::process::exit(2);
+    }
     linux_display_defaults();
     mnemosyne_lib::run()
 }

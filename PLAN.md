@@ -90,7 +90,7 @@ Four ways, all ending in the same **import preview**: a list of found entities a
 
 3. **Inbox folder.** Drop a CSV or JSON into `imports/`. CSV in the same column format as the Constellation converter imports directly; other CSVs ask for a column mapping once and remember it.
 
-4. **Local push command.** `mnemo push domain example.com --from "my script"` talks to the running app over a local socket. So my own Python scripts can feed the board. (Later milestone.)
+4. **Local push command.** `mnemo push Domain example.com --from "my script"` writes into the case's `imports/` folder (the inbox above), so it works even when the app is closed: the review opens next time. My own Python scripts can feed the board this way.
 
 ## 5. Screenshots
 
@@ -128,7 +128,7 @@ Each milestone ends with something I can open and use.
 | M3 | Left panel | Detail view, hover card, merge, notes, search | done |
 | M4 | Terminal | Tabs with a real shell; select text → import preview → graph | done |
 | M5 | Adapters | SpiderFoot, Sherlock, Holehe, Maigret, dig/whois buttons; runs logged | done (Holehe, SpiderFoot: parsers tested, no full live run) |
-| M6 | Out | Export graph as PNG/SVG, tables as CSV, Constellation CSV; `mnemo push` | next |
+| M6 | Out | Export graph as PNG/SVG, tables as CSV, Constellation CSV; `mnemo push` | done ("Open folder" untested) |
 
 How M4 and M5 work now: every result (a tool run or text sent from the terminal) becomes a
 *batch* of candidate nodes and links. The review window shows it; nothing touches the graph

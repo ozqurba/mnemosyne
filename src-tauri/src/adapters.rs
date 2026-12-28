@@ -130,7 +130,7 @@ fn find_file(dir: &Path, want: impl Fn(&str) -> bool) -> Result<PathBuf, String>
 }
 
 fn host_kind(v: &str) -> &'static str {
-    if v.trim_end_matches('.').split('.').count() > 2 { "Host" } else { "Domain" }
+    crate::import::domain_or_host(v)
 }
 
 // ---------------- dig ----------------
@@ -366,7 +366,7 @@ fn sf_map(t: &str) -> Option<(&'static str, &'static str, &'static str)> {
     })
 }
 
-fn sf_guess(v: &str) -> &'static str {
+pub fn sf_guess(v: &str) -> &'static str {
     if valid_ipv4(v) || (v.contains(':') && !v.contains('/') && !v.contains(' ')) {
         "IP"
     } else if v.contains('/') && v.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
