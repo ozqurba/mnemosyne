@@ -548,6 +548,11 @@ impl Case {
 
     /// Save a photo: hash it, store it once under shots/, add a MANIFEST.csv row.
     pub fn add_photo(&self, bytes: &[u8], ext: &str, source_url: &str, how: &str) -> Res<Card> {
+        self.add_photo_full(bytes, ext, source_url, "", how)
+    }
+
+    /// `add_photo`, with an archive.org copy of the source for the manifest.
+    pub fn add_photo_full(&self, bytes: &[u8], ext: &str, source_url: &str, archive_url: &str, how: &str) -> Res<Card> {
         if bytes.is_empty() {
             return Err("The image is empty".into());
         }
@@ -573,11 +578,11 @@ impl Case {
             )
             .map_err(err)?;
         let id = self.conn.last_insert_rowid();
-        self.append_manifest(&rel, &sha, source_url, &captured, how)?;
+        self.append_manifest(&rel, &sha, source_url, archive_url, &captured, how)?;
         self.card(id)
     }
 
-    fn append_manifest(&self, file: &str, sha: &str, url: &str, captured: &str, how: &str) -> Res<()> {
+    fn append_manifest(&self, file: &str, sha: &str, url: &str, archive: &str, captured: &str, how: &str) -> Res<()> {
         let path = self.dir.join("MANIFEST.csv");
         let new = !path.exists();
         let mut f = OpenOptions::new().create(true).append(true).open(&path).map_err(err)?;
@@ -585,7 +590,7 @@ impl Case {
             f.write_all(MANIFEST_HEADER.as_bytes()).map_err(err)?;
         }
         let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
-        let line = [q(file), q(sha), q(url), q(""), q(captured), q(&format!("mnemosyne ({how})")), q("")].join(",");
+        let line = [q(file), q(sha), q(url), q(archive), q(captured), q(&format!("mnemosyne ({how})")), q("")].join(",");
         f.write_all(format!("{line}\n").as_bytes()).map_err(err)?;
         Ok(())
     }

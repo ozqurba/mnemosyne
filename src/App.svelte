@@ -8,6 +8,7 @@
   import Viewer from "./lib/Viewer.svelte";
   import Dock from "./lib/Dock.svelte";
   import ImportPreview from "./lib/ImportPreview.svelte";
+  import CaptureBar from "./lib/CaptureBar.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { batchUseful, type RunDone, type Batch } from "./lib/api";
 
@@ -158,6 +159,14 @@
         r.lines.push({ text: ev.payload.line, err: ev.payload.err });
         if (r.lines.length > 5000) r.lines.splice(0, r.lines.length - 5000);
       }),
+      listen<{ state: string; url: string }>("capture-state", (ev) => {
+        const c = app.capture;
+        if (!c) return;
+        if (ev.payload.state === "closed") { if (c.state !== "saving") app.capture = null; return; }
+        if (c.state === "saving") return;
+        c.state = ev.payload.state === "loaded" ? "loaded" : "loading";
+        if (ev.payload.url) c.url = ev.payload.url;
+      }),
       listen<RunDone>("run-done", (ev) => {
         const d = ev.payload;
         const r = app.runs.find((r) => r.id === d.id);
@@ -226,7 +235,7 @@
       <section class="panel"><LeftPanel /></section>
       <div class="split" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag("left", e)}></div>
       <section class="center">
-        <div class="graph"><Graph /></div>
+        <div class="graph"><Graph /><CaptureBar /></div>
         <Dock />
       </section>
       <div class="split" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag("right", e)}></div>

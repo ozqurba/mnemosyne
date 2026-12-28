@@ -6,6 +6,7 @@ mod export;
 mod inbox;
 mod custom;
 mod undo;
+mod capture;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -18,6 +19,8 @@ use tauri::{AppHandle, Manager, State};
 struct AppState {
     case: Mutex<Option<Case>>,
     procs: Arc<Procs>,
+    /// The node a web capture is for, while its window is open.
+    capture: Mutex<Option<i64>>,
 }
 
 /// Where cases live: MNEMOSYNE_ROOT, else the folder named in
@@ -412,6 +415,67 @@ fn photo_data_url(s: State<AppState>, path: String) -> Res<String> {
     })
 }
 
+/// Open the node's web page in the capture window. Returns the address.
+#[tauri::command]
+fn capture_open(app: AppHandle, s: State<AppState>, entity_id: i64) -> Res<String> {
+    let e = with_case(&s, |c| c.entity(entity_id))?;
+    let url = capture::url_for(&e.kind, &e.value)?;
+    capture::open(&app, &url)?;
+    *s.capture.lock().map_err(|e| e.to_string())? = Some(entity_id);
+    Ok(url)
+}
+
+#[tauri::command]
+fn capture_cancel(app: AppHandle, s: State<AppState>) -> Res<()> {
+    capture::close(&app);
+    *s.capture.lock().map_err(|e| e.to_string())? = None;
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct Captured {
+    card: Card,
+    dir: String,
+    archive_url: String,
+    partial: bool,
+}
+
+/// Keep what the capture window shows: picture, HTML, address, time, hashes.
+#[tauri::command]
+async fn capture_take(app: AppHandle, s: State<'_, AppState>, lookup: bool, save: bool) -> Res<Captured> {
+    let entity = s.capture.lock().map_err(|e| e.to_string())?.ok_or("No page is open for capture")?;
+    let page = capture::grab(&app).await?;
+    capture::close(&app);
+    *s.capture.lock().map_err(|e| e.to_string())? = None;
+    let url = page.url.clone();
+    let archive = tauri::async_runtime::spawn_blocking(move || {
+        let saved = if save { capture::archive_save(&url) } else { None };
+        saved.or_else(|| if lookup { capture::archive_lookup(&url) } else { None }).unwrap_or_default()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let utc = db::now_utc();
+    with_step(&s, "Capture page", |c| {
+        let card = c.add_photo_full(&page.png, "png", &page.url, &archive, "web capture")?;
+        let host = tauri::Url::parse(&page.url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_else(|| "page".into());
+        let safe: String = host.chars().map(|ch| if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' { ch } else { '_' }).take(60).collect();
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+        let rel = format!("captures/{stamp}-{safe}");
+        let png_rel = std::path::Path::new(&card.path).strip_prefix(&c.dir).map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| card.path.clone());
+        capture::write_folder(&c.dir.join(&rel), &page, &png_rel, &archive, &utc)?;
+        let mut text = format!("Web capture: {}\n{}\nHTML: {rel}/page.html", if page.title.is_empty() { "(no title)" } else { &page.title }, page.url);
+        if !archive.is_empty() {
+            text += &format!("\narchive.org: {archive}");
+        }
+        if page.partial {
+            text += "\nOnly the visible part: the page was too long for one picture.";
+        }
+        c.update_card(card.id, &text, &page.url)?;
+        let card = c.link_card(card.id, entity, true)?;
+        Ok(Captured { card, dir: c.dir.join(&rel).to_string_lossy().to_string(), archive_url: archive, partial: page.partial })
+    })
+}
+
 /// The user approved a tool file (as it is now).
 #[tauri::command]
 fn tool_trust(id: String) -> Res<()> {
@@ -493,7 +557,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

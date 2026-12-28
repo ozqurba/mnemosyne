@@ -91,6 +91,10 @@ export const api = {
   undoState: () => invoke<{ undo: string | null; redo: string | null }>("undo_state"),
   groupBegin: (label: string) => invoke<void>("group_begin", { label }),
   groupEnd: () => invoke<void>("group_end"),
+  captureOpen: (entityId: number) => invoke<string>("capture_open", { entityId }),
+  captureCancel: () => invoke<void>("capture_cancel"),
+  captureTake: (lookup: boolean, save: boolean) =>
+    invoke<{ card: Card; dir: string; archive_url: string; partial: boolean }>("capture_take", { lookup, save }),
   noteAdd: (text: string) => invoke<Card>("note_add", { text }),
   photoAdd: (bytes: Uint8Array, ext: string, how: string, sourceUrl = "") =>
     invoke<Card>("photo_add", bytes, {

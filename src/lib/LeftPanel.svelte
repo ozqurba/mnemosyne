@@ -13,6 +13,15 @@
     void entity?.id;
     loadTools();
   });
+  async function openCapture(e: Entity) {
+    try {
+      const url = await api.captureOpen(e.id);
+      app.capture = { entity: e.id, url, state: "loading" };
+    } catch (x) {
+      toast(errText(x), true);
+    }
+  }
+
   async function runTool(t: ToolInfo, e: Entity) {
     if (t.custom && !t.trusted) {
       const yes = await ask(
@@ -260,6 +269,9 @@
       {#each tools.filter((t) => t.error) as t (t.id)}
         <button class="broken" title={`${t.file}: ${t.error}`} onclick={() => toast(`${t.file}: ${t.error}`, true)}>{t.name} ⚠</button>
       {/each}
+      {#if ["URL", "Domain", "Host"].includes(entity.type)}
+        <button class="capture" title="Open the page and keep a picture and the HTML as evidence" onclick={() => openCapture(entity)}>Capture page</button>
+      {/if}
       <button class="ghost small muted" title="Add your own tool: one small .toml file per tool" onclick={() => api.toolsFolder().catch((x) => toast(errText(x), true))}>+ Your tools</button>
     </div>
 
@@ -460,5 +472,6 @@
   .via { padding-left: 8px; }
   .cur { font-weight: 600; }
   .tools .mine { border-style: dashed; }
+  .tools .capture { border-color: #1e5fd2; color: #1e5fd2; }
   .tools .broken { color: #b3261e; border-color: #b3261e; }
 </style>

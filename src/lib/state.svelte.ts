@@ -14,6 +14,8 @@ export type Sel = { kind: "entity" | "link" | "card"; id: number };
 
 export const app = $state({
   caseInfo: null as CaseInfo | null,
+  /** A web page open in the capture window. */
+  capture: null as { entity: number; url: string; state: "loading" | "loaded" | "saving" } | null,
   /** What the graph shows (nothing is deleted by a filter). */
   filter: { ...NO_FILTER } as Filter,
   /** A path or group drawn in red; everything else fades. */

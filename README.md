@@ -183,6 +183,22 @@ photos that only touch them, from every file. The folder's `README.txt` says whe
 Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and written to the case's
 `MANIFEST.csv` with its UTC time. Removing a photo from the board never deletes the file.
 
+### Web capture
+
+Select a URL, Domain or Host node and press **Capture page**. The page opens in its own private
+window (no cookies kept, no access to the app). Close banners or log in there if needed, then
+press **Capture** on the board. Mnemosyne keeps:
+
+- a picture of the whole page (just the visible part if the page is too long for one picture),
+  pinned to the node and listed in `MANIFEST.csv` with its SHA-256;
+- `captures/<time>-<host>/page.html`, the page as the browser built it;
+- `captures/<time>-<host>/capture.json` with the final URL, title, UTC time and both hashes.
+
+The page is loaded from your own connection, so the site sees your IP. Two optional boxes use
+archive.org: **Look up a copy** sends the address there and records the newest copy;
+**Ask archive.org to save it now** makes a public copy. Both are off until you tick them.
+Capture works on Linux for now.
+
 ## Tests
 
 ```bash
@@ -201,6 +217,7 @@ ydotool, wtype, grim).
 <root>/<slug>/shots/         original screenshots
 <root>/<slug>/imports/       inbox: files dropped here (or by mnemo push) go to the review window
 <root>/<slug>/exports/       one folder per export
+<root>/<slug>/captures/      one folder per web capture: page.html, capture.json
 <root>/<slug>/runs/          one folder per tool run: command.txt, stdout.txt, stderr.txt, the tool's report
 <root>/<slug>/MANIFEST.csv   file,sha256,source_url,archive_url,captured_at_utc,captured_by,note
 ```
@@ -208,4 +225,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`).
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır.

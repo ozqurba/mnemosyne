@@ -1988,9 +1988,11 @@ version = "0.1.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
+ "cairo-rs",
  "chrono",
  "csv",
  "dirs 6.0.0",
+ "javascriptcore-rs",
  "png",
  "portable-pty",
  "regex",
@@ -2002,6 +2004,7 @@ dependencies = [
  "tauri-build",
  "tempfile",
  "toml",
+ "webkit2gtk",
 ]
 
 [[package]]
