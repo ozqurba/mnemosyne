@@ -286,6 +286,15 @@ fn case_unlock(app: AppHandle, s: State<AppState>, passphrase: String) -> Res<Ca
     Ok(info)
 }
 
+/// The third-party licence list built into the app (scripts/licenses.mjs writes it at build time).
+#[tauri::command]
+fn third_party_licenses(app: AppHandle) -> Res<String> {
+    app.asset_resolver()
+        .get("third-party-licenses.txt".into())
+        .map(|a| String::from_utf8_lossy(&a.bytes).into_owned())
+        .ok_or_else(|| "This copy was built without the list (run npm run build)".into())
+}
+
 /// Save the open locked case now (the window calls this before it closes, too).
 #[tauri::command]
 fn case_save(s: State<AppState>) -> Res<bool> {
@@ -1017,7 +1026,7 @@ pub fn run() {
             export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link, keys_list, key_set, key_remove, extension_targets, extension_setup, extension_remove,
             visits_list, visit_add, visit_set, visit_delete, runs_done, leads_ignored, leads_ignore,
             sources_all, report_summary, report_write, report_open, update_install,
-            case_lock, case_unlock, case_save
+            case_lock, case_unlock, case_save, third_party_licenses
         ])
         .setup(|app| {
             // A locked case is written to its encrypted file every minute when it changed.

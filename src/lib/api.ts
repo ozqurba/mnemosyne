@@ -115,6 +115,7 @@ export const api = {
   caseLock: (passphrase: string) => invoke<CaseInfo>("case_lock", { passphrase }),
   caseUnlock: (passphrase: string) => invoke<CaseInfo>("case_unlock", { passphrase }),
   caseSave: () => invoke<boolean>("case_save"),
+  thirdPartyLicenses: () => invoke<string>("third_party_licenses"),
   caseUpdate: (title: string, question: string) => invoke<CaseInfo>("case_update", { title, question }),
   graph: () => invoke<Graph>("graph_get"),
   /** Photos with GPS data in their EXIF tags. */

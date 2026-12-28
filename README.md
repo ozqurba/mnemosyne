@@ -429,6 +429,14 @@ npm test                        # graph analysis, timeline, map places
 `scripts/drive.sh` clicks and types in the real window for UI checks on Hyprland (needs
 ydotool, wtype, grim).
 
+## Licence
+
+Mnemosyne is MIT licensed. **Mnemosyne → Third-party licences** lists every library and data
+set built into it, with its licence text; `npm run build` writes that list
+(`scripts/licenses.mjs`) from `cargo metadata` and `node_modules`, so it always matches the build.
+The tools Mnemosyne runs (Sherlock, SpiderFoot, nmap…) are not part of it: you install them
+yourself and they keep their own licences.
+
 ## Case folder
 
 ```

@@ -30,6 +30,16 @@
       busy = false;
     }
   }
+  // Third-party licences: written at build time (scripts/licenses.mjs), read only when asked.
+  let notices = $state<string | null>(null);
+  async function showNotices() {
+    try {
+      notices = await api.thirdPartyLicenses();
+    } catch (e) {
+      notices = String(e);
+    }
+  }
+
   let installing = $state(false);
   async function install() {
     installing = true;
@@ -56,6 +66,7 @@
     <div class="pop">
       <div><strong>Mnemosyne {info?.version ?? ""}</strong> <span class="muted">· {info?.os ?? ""}</span></div>
       <div class="muted small">Detective board. MIT licence. <button class="link" onclick={() => info && go(info.homepage)}>{info?.homepage}</button></div>
+      <div class="muted small"><button class="link" onclick={showNotices}>Third-party licences</button></div>
       {#if upd?.newer && upd.installable}
         <p class="new">Version {upd.latest} is out. <button class="link" onclick={() => upd && go(upd.url)}>What is new</button></p>
         <div class="row"><button class="primary" onclick={install} disabled={installing}>{installing ? "Downloading…" : "Install and restart"}</button></div>
@@ -80,6 +91,15 @@
   {/if}
 </span>
 
+{#if notices !== null}
+  <div class="notices-back" role="presentation" onclick={() => (notices = null)}>
+    <div class="notices" role="dialog" aria-label="Third-party licences" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === "Escape" && (notices = null)}>
+      <div class="row"><strong class="grow">Third-party licences</strong><button onclick={() => (notices = null)}>Close</button></div>
+      <pre>{notices}</pre>
+    </div>
+  </div>
+{/if}
+
 <style>
   .about { position: relative; }
   hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 2px 0; }
@@ -94,4 +114,7 @@
   label input { width: auto; }
   .row { display: flex; gap: 6px; }
   .link { border: 0; background: none; padding: 0; color: #1e5fd2; text-decoration: underline; cursor: pointer; font: inherit; }
+  .notices-back { position: fixed; inset: 0; z-index: 170; background: rgba(0, 0, 0, 0.35); display: grid; place-items: center; }
+  .notices { background: #fff; border: 1px solid var(--line-strong); border-radius: 6px; width: min(860px, 94vw); height: 86vh; display: flex; flex-direction: column; padding: 12px 14px; }
+  .notices pre { flex: 1; overflow: auto; margin: 8px 0; font-size: 12px; white-space: pre-wrap; border: 1px solid var(--line); padding: 8px; }
 </style>
