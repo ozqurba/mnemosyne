@@ -31,9 +31,12 @@ fn which(program: &str) -> Option<PathBuf> {
         return p.exists().then_some(p);
     }
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    // Apps started from a desktop menu often miss ~/.local/bin in PATH.
-    if let Some(h) = dirs::home_dir() {
-        dirs.push(h.join(".local/bin"));
+    // Apps started from a desktop menu often miss ~/.local/bin in PATH. Put it first,
+    // as runner::path_env does: a pipx install there must win over an older /usr/bin one.
+    if let Some(lb) = dirs::home_dir().map(|h| h.join(".local/bin")) {
+        if !dirs.contains(&lb) {
+            dirs.insert(0, lb);
+        }
     }
     dirs.into_iter().map(|d| d.join(program)).find(|p| p.is_file())
 }
@@ -83,7 +86,7 @@ pub fn plan(id: &str, kind: &str, value: &str) -> Result<Plan, String> {
                 a
             }),
         "whois" => vec![v],
-        "sherlock" => vec![v, s("--local"), s("--csv"), s("--print-found"), s("--no-color"), s("--folderoutput"), s("."), s("--timeout"), s("15")],
+        "sherlock" => vec![v, s("--csv"), s("--print-found"), s("--no-color"), s("--folderoutput"), s("."), s("--timeout"), s("15")],
         "maigret" => vec![v, s("--json"), s("simple"), s("--folderoutput"), s("."), s("--no-progressbar"), s("--no-color"), s("--timeout"), s("15"), s("--top-sites"), s("500")],
         "holehe" => vec![v, s("--only-used"), s("--no-color"), s("--no-clear"), s("-C")],
         "spiderfoot" => vec![s("-s"), v, s("-u"), s("passive"), s("-o"), s("json"), s("-q")],

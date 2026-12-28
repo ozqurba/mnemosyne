@@ -69,7 +69,7 @@ Select a node: **Run a tool** in the left panel lists the tools that take its ty
 |---|---|---|
 | dig | Domain, Host, IP | A/AAAA, MX, NS, CNAME, PTR as links; TXT as a field |
 | whois | Domain, Host, IP | registrar, dates, name servers, netblock, ASN, owner, abuse email |
-| Sherlock | Username | accounts found (`--local` site list) |
+| Sherlock | Username | accounts found (needs Sherlock 0.16+: `pipx install sherlock-project`) |
 | Maigret | Username | accounts with profile fields (top 500 sites) |
 | Holehe | Email | sites where the email is registered |
 | SpiderFoot | Domain, Host, IP, Email, Username | passive scan results (slow) |
