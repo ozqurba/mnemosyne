@@ -1,0 +1,7 @@
+[{"generated": 1798000000, "type": "Internet Name", "data": "www.example.org", "module": "sfp_dnsresolve", "source": "example.org"},
+{"generated": 1798000001, "type": "IP Address", "data": "192.0.2.10", "module": "sfp_dnsresolve", "source": "www.example.org"},
+WARNING junk line from a module
+{"generated": 1798000002, "type": "Email Address", "data": "info@example.org", "module": "sfp_email", "source": "example.org"},
+{"generated": 1798000003, "type": "Raw DNS Records", "data": "blah", "module": "sfp_dns", "source": "example.org"},
+{"generated": 1798000004, "type": "BGP AS Membership", "data": "13335", "module": "sfp_bgpview", "source": "192.0.2.10"},
+{"generated": 1798000005, "type": "Linked URL - External", "data": "https://x.example/?q=\"}{\"", "module": "sfp_spider", "source": "www.example.org"}]

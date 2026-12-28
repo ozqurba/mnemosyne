@@ -1,13 +1,19 @@
 mod db;
+mod adapters;
+mod import;
+mod runner;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use import::{Batch, ImportResult};
+use runner::{Procs, RunStarted};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
 
 #[derive(Default)]
 struct AppState {
     case: Mutex<Option<Case>>,
+    procs: Arc<Procs>,
 }
 
 /// Where cases live. MNEMOSYNE_ROOT wins; else ~/panopticon/evidence (git-ignored).
@@ -200,6 +206,81 @@ fn card_link(s: State<AppState>, card_id: i64, entity_id: i64, on: bool) -> Res<
     with_case(&s, |c| c.link_card(card_id, entity_id, on))
 }
 
+// ---------------- import, terminal, tools ----------------
+
+#[tauri::command]
+fn tools_list() -> Vec<adapters::ToolInfo> {
+    adapters::tools()
+}
+
+/// Find nodes in text (a terminal selection, pasted output) for the import preview.
+#[tauri::command]
+fn text_extract(s: State<AppState>, text: String, tool: String, detail: String) -> Res<Batch> {
+    let mut b = import::extract_text(&text, &tool, &detail);
+    with_case(&s, |c| c.annotate(&mut b))?;
+    Ok(b)
+}
+
+#[tauri::command]
+fn import_apply(s: State<AppState>, batch: Batch) -> Res<ImportResult> {
+    with_case(&s, |c| c.import_batch(&batch))
+}
+
+#[tauri::command]
+fn pty_open(app: AppHandle, s: State<AppState>, cols: u16, rows: u16) -> Res<u32> {
+    let cwd = with_case(&s, |c| Ok(c.dir.clone()))
+        .unwrap_or_else(|_| dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")));
+    s.procs.pty_open(app, &cwd, cols.max(10), rows.max(3))
+}
+
+#[tauri::command]
+fn pty_write(s: State<AppState>, id: u32, data: String) -> Res<()> {
+    s.procs.pty_write(id, &data)
+}
+
+#[tauri::command]
+fn pty_resize(s: State<AppState>, id: u32, cols: u16, rows: u16) -> Res<()> {
+    s.procs.pty_resize(id, cols.max(10), rows.max(3))
+}
+
+#[tauri::command]
+fn pty_close(s: State<AppState>, id: u32) -> Res<()> {
+    s.procs.pty_close(id)
+}
+
+#[tauri::command]
+fn tool_run(app: AppHandle, s: State<AppState>, tool: String, kind: String, value: String) -> Res<RunStarted> {
+    let dir = with_case(&s, |c| Ok(c.dir.clone()))?;
+    let h = app.clone();
+    let annotate = move |b: &mut Batch| {
+        let st = h.state::<AppState>();
+        let g = st.case.lock();
+        if let Ok(g) = g {
+            if let Some(c) = g.as_ref() {
+                let _ = c.annotate(b);
+            }
+        }
+    };
+    s.procs.run_tool(app, &dir, &tool, &kind, &value, annotate)
+}
+
+#[tauri::command]
+fn run_cancel(s: State<AppState>, id: u32) -> Res<()> {
+    s.procs.run_cancel(id)
+}
+
+/// Terminal copy and paste go through Rust: the webview clipboard API is not
+/// reliable in WebKitGTK.
+#[tauri::command]
+fn clipboard_text() -> Res<String> {
+    arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn clipboard_set_text(text: String) -> Res<()> {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -208,8 +289,15 @@ pub fn run() {
             cases_root, case_initial, cases_list, case_create, case_open, case_update, graph_get,
             entity_upsert, entity_delete, entities_merge, link_upsert, link_delete,
             sources_get, positions_save, note_add, photo_add, photo_add_path,
-            card_update, card_delete, card_link, clipboard_paste
+            card_update, card_delete, card_link, clipboard_paste,
+            tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
+            tool_run, run_cancel, clipboard_text, clipboard_set_text
         ])
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::Destroyed = e {
+                w.state::<AppState>().procs.shutdown();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running Mnemosyne");
 }

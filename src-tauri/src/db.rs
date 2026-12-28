@@ -6,6 +6,7 @@
 //!   <root>/<slug>/imports/               raw tool output (later milestones)
 //!   <root>/<slug>/MANIFEST.csv           same columns as notes/EVIDENCE.md
 
+use crate::import::{Batch, ImportResult};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -610,6 +611,91 @@ impl Case {
         self.card(card_id)
     }
 
+    // ---------- import ----------
+
+    /// Mark candidates that are already on the graph (same type and value).
+    pub fn annotate(&self, b: &mut Batch) -> Res<()> {
+        for e in b.entities.iter_mut() {
+            e.existing_id = self
+                .conn
+                .query_row("SELECT id FROM entity WHERE type=?1 AND value=?2", params![e.kind, e.value], |r| r.get(0))
+                .optional()
+                .map_err(err)?;
+        }
+        Ok(())
+    }
+
+    /// Write a reviewed batch: new nodes are created, existing ones get the new
+    /// fields merged in, links are added once, and every row records the tool.
+    pub fn import_batch(&self, b: &Batch) -> Res<ImportResult> {
+        let tx = self.conn.unchecked_transaction().map_err(err)?;
+        let now = now_utc();
+        let mut ids = std::collections::HashMap::new();
+        let mut res = ImportResult::default();
+        for e in &b.entities {
+            let found: Option<(i64, String)> = tx
+                .query_row("SELECT id, attrs FROM entity WHERE type=?1 AND value=?2", params![e.kind, e.value], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .map_err(err)?;
+            let id = match found {
+                Some((id, attrs)) => {
+                    let mut cur: serde_json::Map<String, serde_json::Value> =
+                        serde_json::from_str(&attrs).unwrap_or_default();
+                    for (k, v) in &e.attrs {
+                        cur.entry(k.clone()).or_insert_with(|| serde_json::Value::String(v.clone()));
+                    }
+                    tx.execute(
+                        "UPDATE entity SET attrs=?1, label=CASE WHEN label='' THEN ?2 ELSE label END WHERE id=?3",
+                        params![serde_json::Value::Object(cur).to_string(), e.label, id],
+                    )
+                    .map_err(err)?;
+                    res.updated += 1;
+                    id
+                }
+                None => {
+                    let attrs = serde_json::to_string(&e.attrs).map_err(err)?;
+                    tx.execute(
+                        "INSERT INTO entity(type,value,label,attrs,created_utc) VALUES(?1,?2,?3,?4,?5)",
+                        params![e.kind, e.value, e.label, attrs, now],
+                    )
+                    .map_err(err)?;
+                    res.added += 1;
+                    tx.last_insert_rowid()
+                }
+            };
+            tx.execute(
+                "INSERT INTO source(entity_id,tool,detail,created_utc) VALUES(?1,?2,?3,?4)",
+                params![id, b.tool, b.detail, now],
+            )
+            .map_err(err)?;
+            ids.insert(e.key.clone(), id);
+        }
+        for l in &b.links {
+            let (Some(&src), Some(&dst)) = (ids.get(&l.src), ids.get(&l.dst)) else { continue };
+            let dup: Option<i64> = tx
+                .query_row("SELECT id FROM link WHERE src=?1 AND dst=?2 AND label=?3", params![src, dst, l.label], |r| r.get(0))
+                .optional()
+                .map_err(err)?;
+            if dup.is_some() || src == dst {
+                continue;
+            }
+            tx.execute(
+                "INSERT INTO link(src,dst,type,label,datetime_utc,created_utc) VALUES(?1,?2,?3,?4,?5,?6)",
+                params![src, dst, l.kind, l.label, l.datetime_utc, now],
+            )
+            .map_err(err)?;
+            let lid = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO source(link_id,tool,detail,created_utc) VALUES(?1,?2,?3,?4)",
+                params![lid, b.tool, b.detail, now],
+            )
+            .map_err(err)?;
+            res.links += 1;
+        }
+        tx.commit().map_err(err)?;
+        Ok(res)
+    }
+
     // ---------- graph ----------
 
     pub fn graph(&self) -> Res<Graph> {
@@ -681,6 +767,27 @@ mod tests {
         assert_eq!((links[0].src, links[0].dst), (a.id, ip.id));
         assert_eq!(c.card(note.id).unwrap().entities, vec![a.id]);
         assert_eq!(c.entities().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn import_creates_merges_and_links_once() {
+        let t = tempfile::tempdir().unwrap();
+        let c = Case::create(t.path(), "i").unwrap();
+        c.upsert_entity(&input("Domain", "example.org"), "manual").unwrap();
+        let mut b = Batch::new("dig", "dig example.org");
+        let d = b.ent("Domain", "example.org");
+        b.attr(&d, "txt", "v=spf1 -all");
+        let ip = b.ent("IP", "192.0.2.1");
+        b.link(&d, &ip, "Network", "resolves to");
+        c.annotate(&mut b).unwrap();
+        assert!(b.entities[0].existing_id.is_some() && b.entities[1].existing_id.is_none());
+        let r = c.import_batch(&b).unwrap();
+        assert_eq!((r.added, r.updated, r.links), (1, 1, 1));
+        let r2 = c.import_batch(&b).unwrap();
+        assert_eq!((r2.added, r2.links), (0, 0));
+        let dom = c.entities().unwrap().into_iter().find(|e| e.value == "example.org").unwrap();
+        assert_eq!(dom.attrs["txt"], "v=spf1 -all");
+        assert!(c.sources(Some(dom.id), None).unwrap().iter().any(|s| s.tool == "dig" && s.detail == "dig example.org"));
     }
 
     #[test]

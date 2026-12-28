@@ -1,4 +1,13 @@
-import { api, errText, type CaseInfo, type Graph } from "./api";
+import { api, errText, type Batch, type CaseInfo, type Graph, type RunStarted } from "./api";
+
+export type Run = RunStarted & {
+  lines: { text: string; err: boolean }[];
+  state: "running" | "done" | "failed" | "cancelled";
+  started: number;
+  ended: number | null;
+  error: string | null;
+  batch: Batch | null;
+};
 
 export type Sel = { kind: "entity" | "link" | "card"; id: number };
 
@@ -13,6 +22,11 @@ export const app = $state({
   /** A photo or note being dragged from the right panel. */
   dragCard: null as { id: number; x: number; y: number; label: string } | null,
   ask: null as { message: string; ok: string; resolve: (yes: boolean) => void } | null,
+  /** Candidates waiting for review before they go on the graph. */
+  preview: null as Batch | null,
+  /** Bottom dock: terminals and tool runs. */
+  dock: { open: false, tab: "runs" as string, height: 260, run: null as number | null },
+  runs: [] as Run[],
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;

@@ -1,7 +1,23 @@
 <script lang="ts">
   import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
   import { untrack } from "svelte";
-  import { app, act, entityById, cardById, nameOf } from "./state.svelte";
+  import { app, act, entityById, cardById, nameOf, toast } from "./state.svelte";
+  import { errText, type ToolInfo } from "./api";
+
+  // ---- tools ----
+  let tools = $state<ToolInfo[]>([]);
+  api.tools().then((t) => (tools = t)).catch(() => {});
+  async function runTool(t: ToolInfo, e: Entity) {
+    try {
+      const r = await api.toolRun(t.id, e.type, e.value);
+      app.runs.push({ ...r, lines: [], state: "running", started: Date.now(), ended: null, error: null, batch: null });
+      app.dock.open = true;
+      app.dock.tab = "runs";
+      app.dock.run = r.id; // show the new run's output
+    } catch (x) {
+      toast(errText(x), true);
+    }
+  }
 
   // ---- case ----
   let cTitle = $state("");
@@ -114,14 +130,21 @@
         [e.value, e.label, e.notes, ...Object.values(e.attrs)].join(" ").toLowerCase().includes(search.trim().toLowerCase())
       ).slice(0, 30)
   );
+  /** Select a search result and bring it into view on the graph. */
+  function pick(id: number) {
+    app.selection = [{ kind: "entity", id }];
+    search = "";
+    window.dispatchEvent(new CustomEvent("mnemo-focus", { detail: id }));
+  }
 </script>
 
 <div class="lp">
-  <input class="search" placeholder="Search nodes" bind:value={search} />
+  <input class="search" placeholder="Search nodes" bind:value={search}
+    onkeydown={(e) => { if (e.key === "Enter" && found.length) { e.preventDefault(); pick(found[0].id); } else if (e.key === "Escape") search = ""; }} />
   {#if found.length}
     <div class="found">
       {#each found as e (e.id)}
-        <button class="ghost item" onclick={() => { app.selection = [{ kind: "entity", id: e.id }]; search = ""; }}>
+        <button class="ghost item" onclick={() => pick(e.id)}>
           <span class="dot" style="border-color:{typeColor(e.type)}"></span>{e.label || e.value}
           <span class="muted">{e.type}</span>
         </button>
@@ -170,6 +193,15 @@
         <button class="danger" onclick={() => act(() => api.entityDelete(entity.id), "Node deleted")}>Delete</button>
       </div>
     </div>
+
+    {#if tools.some((t) => t.accepts.includes(entity.type))}
+      <h3>Run a tool</h3>
+      <div class="tools">
+        {#each tools.filter((t) => t.accepts.includes(entity.type)) as t (t.id)}
+          <button disabled={!t.available} title={t.available ? t.about : `${t.name} is not installed (or not in PATH)`} onclick={() => runTool(t, entity)}>{t.name}</button>
+        {/each}
+      </div>
+    {/if}
 
     <h3>Links ({entLinks.length})</h3>
     {#each entLinks as l (l.id)}
@@ -324,4 +356,5 @@
   .radio { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; margin: 4px 0; }
   .radio input { width: auto; }
   .keys { line-height: 2; color: var(--muted); }
+  .tools { display: flex; flex-wrap: wrap; gap: 4px; }
 </style>

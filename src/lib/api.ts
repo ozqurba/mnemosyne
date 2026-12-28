@@ -44,6 +44,28 @@ export type Graph = { entities: Entity[]; links: Link[]; cards: Card[] };
 export type CaseInfo = { slug: string; title: string; question: string; dir: string };
 export type Position = { kind: "entity" | "card"; id: number; x: number; y: number };
 
+export type CandEntity = {
+  key: string;
+  type: string;
+  value: string;
+  label: string;
+  attrs: Record<string, string>;
+  existing_id: number | null;
+};
+export type CandLink = { src: string; dst: string; type: string; label: string; datetime_utc: string };
+export type Batch = { tool: string; detail: string; entities: CandEntity[]; links: CandLink[]; notes: string[] };
+export type ImportResult = { added: number; updated: number; links: number };
+export type ToolInfo = { id: string; name: string; accepts: string[]; available: boolean; about: string };
+export type RunStarted = { id: number; tool: string; value: string; command: string; dir: string };
+export type RunDone = {
+  id: number; tool: string; value: string; code: number | null; cancelled: boolean;
+  dir: string; batch: Batch | null; error: string | null;
+};
+
+/** False when a run found nothing beyond the node it started from. */
+export const batchUseful = (b: Batch) =>
+  b.links.length > 0 || b.entities.some((e) => e.existing_id === null || Object.keys(e.attrs).length > 0);
+
 export const api = {
   casesRoot: () => invoke<string>("cases_root"),
   caseInitial: () => invoke<string | null>("case_initial"),
@@ -71,6 +93,18 @@ export const api = {
   cardDelete: (id: number) => invoke<void>("card_delete", { id }),
   cardLink: (cardId: number, entityId: number, on: boolean) =>
     invoke<Card>("card_link", { cardId, entityId, on }),
+  tools: () => invoke<ToolInfo[]>("tools_list"),
+  textExtract: (text: string, tool: string, detail: string) =>
+    invoke<Batch>("text_extract", { text, tool, detail }),
+  importApply: (batch: Batch) => invoke<ImportResult>("import_apply", { batch }),
+  ptyOpen: (cols: number, rows: number) => invoke<number>("pty_open", { cols, rows }),
+  ptyWrite: (id: number, data: string) => invoke<void>("pty_write", { id, data }),
+  ptyResize: (id: number, cols: number, rows: number) => invoke<void>("pty_resize", { id, cols, rows }),
+  ptyClose: (id: number) => invoke<void>("pty_close", { id }),
+  toolRun: (tool: string, kind: string, value: string) => invoke<RunStarted>("tool_run", { tool, kind, value }),
+  runCancel: (id: number) => invoke<void>("run_cancel", { id }),
+  clipboardText: () => invoke<string>("clipboard_text"),
+  clipboardSetText: (text: string) => invoke<void>("clipboard_set_text", { text }),
 };
 
 export const fileUrl = (path: string) => (path ? convertFileSrc(path) : "");

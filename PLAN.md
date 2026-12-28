@@ -120,15 +120,21 @@ The right panel holds two kinds of cards in one stream: **photos** and **notes**
 
 Each milestone ends with something I can open and use.
 
-| # | Milestone | Done when |
-|---|---|---|
-| M0 | Toolchain | Rust, Node, WebKitGTK dev packages installed; an empty Tauri window opens |
-| M1 | Board | Three panels; create/open a case; add, edit, delete nodes and links by hand; saved in SQLite; layouts |
-| M2 | Evidence | Ctrl+V and drop work; hash, UTC, manifest; link a photo to a node and see it pinned on the graph |
-| M3 | Left panel | Detail view, hover card, merge, notes, search |
-| M4 | Terminal | Tabs with a real shell; select text → import preview → graph |
-| M5 | Adapters | SpiderFoot, Sherlock, Holehe, Maigret, dig/whois buttons; runs logged |
-| M6 | Out | Export graph as PNG/SVG, tables as CSV, Constellation CSV; `mnemo push` |
+| # | Milestone | Done when | Status |
+|---|---|---|---|
+| M0 | Toolchain | Rust, Node, WebKitGTK dev packages installed; an empty Tauri window opens | done |
+| M1 | Board | Three panels; create/open a case; add, edit, delete nodes and links by hand; saved in SQLite; layouts | done |
+| M2 | Evidence | Ctrl+V and drop work; hash, UTC, manifest; link a photo to a node and see it pinned on the graph | done (file-manager drop untested) |
+| M3 | Left panel | Detail view, hover card, merge, notes, search | done |
+| M4 | Terminal | Tabs with a real shell; select text → import preview → graph | done |
+| M5 | Adapters | SpiderFoot, Sherlock, Holehe, Maigret, dig/whois buttons; runs logged | done (Holehe, SpiderFoot: parsers tested, no full live run) |
+| M6 | Out | Export graph as PNG/SVG, tables as CSV, Constellation CSV; `mnemo push` | next |
+
+How M4 and M5 work now: every result (a tool run or text sent from the terminal) becomes a
+*batch* of candidate nodes and links. The review window shows it; nothing touches the graph
+until **Add to graph**. Nodes that are already on the graph get the new fields merged in, and
+every node and link records the tool and the exact command as its source. A run's files
+(command, stdout, stderr, the tool's own report) stay in `runs/<time>-<tool>-<value>/`.
 
 M1 must be solid before anything else. M2, M4 and M5 can be built in parallel after that (separate files: evidence module, PTY module, adapters folder).
 

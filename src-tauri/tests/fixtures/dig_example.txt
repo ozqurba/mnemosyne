@@ -1,0 +1,10 @@
+example.org.		297	IN	A	172.66.157.237
+example.org.		297	IN	A	104.20.26.136
+example.org.		51	IN	AAAA	2606:4700:10::ac42:9ded
+example.org.		51	IN	AAAA	2606:4700:10::6814:1a88
+example.org.		172	IN	MX	0 .
+example.org.		78547	IN	NS	mitch.ns.cloudflare.com.
+example.org.		78547	IN	NS	katelyn.ns.cloudflare.com.
+;; communications error to 1.1.1.1#53: timed out
+example.org.		300	IN	TXT	"v=spf1 -all"
+example.org.		300	IN	TXT	"_uyh0vgv5ukyofwj3ddwspnni01vmlyy"

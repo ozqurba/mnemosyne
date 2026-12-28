@@ -73,13 +73,19 @@
       cy.elements().remove();
       cy.add(elements());
     });
-    placeMissing();
+    const placedNow = placeMissing();
     for (const s of app.selection) cy.getElementById(idOf(s)).select();
     const slug = app.caseInfo?.slug ?? "";
     if (slug !== lastCase) { lastCase = slug; userMoved = false; fitted = false; }
     // Fit once when a case's graph first appears; after that the camera stays put.
     if (!fitted && app.graph.entities.length && box.clientWidth > 50) { fitView(); fitted = true; }
-    else cy.viewport({ zoom, pan });
+    else {
+      cy.viewport({ zoom, pan });
+      // Nodes a tool just added may land outside the view: show them.
+      const ext = cy.extent();
+      const out = placedNow.some((p) => p.x < ext.x1 || p.x > ext.x2 || p.y < ext.y1 || p.y > ext.y2);
+      if (out) fitView();
+    }
     syncing = false;
   }
 
@@ -88,13 +94,58 @@
     const moved: Position[] = [];
     const ext = cy.extent();
     const centre = { x: (ext.x1 + ext.x2) / 2, y: (ext.y1 + ext.y2) / 2 };
-    let i = 0;
+    // New nodes (often a tool's results) go in rings around the placed node they link to.
+    const placed = (id: number) => { const e = entityById(id); return e && e.x !== null && e.y !== null ? e : undefined; };
+    const groups = new Map<number, number[]>(); // anchor id (0 = none) -> new node ids
     for (const e of app.graph.entities) {
       if (e.x !== null && e.y !== null) continue;
-      const a = i++ * 2.4;
-      const p = { x: centre.x + Math.cos(a) * (60 + i * 12), y: centre.y + Math.sin(a) * (60 + i * 12) };
-      cy.getElementById(`e${e.id}`).position(p);
-      moved.push({ kind: "entity", id: e.id, ...p });
+      const l = app.graph.links.find((l) => (l.src === e.id && placed(l.dst)) || (l.dst === e.id && placed(l.src)));
+      const anchor = l ? (l.src === e.id ? l.dst : l.src) : 0;
+      groups.set(anchor, [...(groups.get(anchor) ?? []), e.id]);
+    }
+    const taken = () => app.graph.entities.filter((o) => o.x !== null && o.y !== null) as { x: number; y: number }[];
+    for (const [anchor, ids] of groups) {
+      const a = anchor ? placed(anchor)! : undefined;
+      const c = a ? { x: a.x!, y: a.y! } : centre;
+      // Face away from the nodes already around the anchor.
+      let away = 0;
+      if (a) {
+        const nb = app.graph.links
+          .filter((l) => l.src === anchor || l.dst === anchor)
+          .map((l) => placed(l.src === anchor ? l.dst : l.src))
+          .filter((n): n is NonNullable<typeof n> => !!n);
+        if (nb.length) {
+          const mx = nb.reduce((t, n) => t + n.x!, 0) / nb.length, my = nb.reduce((t, n) => t + n.y!, 0) / nb.length;
+          if (Math.hypot(c.x - mx, c.y - my) > 1) away = Math.atan2(c.y - my, c.x - mx);
+        }
+      }
+      // Candidate spots: a fan facing away (few results), then rings of 12, 18, 24, …
+      // A spot within 70px of any node is skipped, so results never cover other nodes.
+      const near = (p: { x: number; y: number }) => taken().some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 70);
+      function* spots() {
+        if (a && ids.length <= 5) {
+          for (let k = 0; k < ids.length; k++) {
+            const ang = away + (k - (ids.length - 1) / 2) * 0.6;
+            yield { x: c.x + Math.cos(ang) * 150, y: c.y + Math.sin(ang) * 150 };
+          }
+        }
+        for (let ring = 0; ring < 60; ring++) {
+          const n = 12 + ring * 6, r = 150 + ring * 80;
+          for (let k = 0; k < n; k++) {
+            const ang = away + (k / n) * Math.PI * 2 + ring * 0.3;
+            yield { x: c.x + Math.cos(ang) * r, y: c.y + Math.sin(ang) * r };
+          }
+        }
+      }
+      const gen = spots();
+      ids.forEach((id) => {
+        let p = gen.next().value ?? centre;
+        for (let guard = 0; near(p) && guard < 20000; guard++) { const n = gen.next(); if (n.done) break; p = n.value; }
+        cy.getElementById(`e${id}`).position(p);
+        moved.push({ kind: "entity", id, ...p });
+        const e = entityById(id);
+        if (e) { e.x = p.x; e.y = p.y; } // later groups can anchor on this one
+      });
     }
     for (const c of app.graph.cards) {
       if (!c.entities.length || (c.x !== null && c.y !== null)) continue;
@@ -121,6 +172,7 @@
       }
       api.savePositions(moved);
     }
+    return moved;
   }
 
   /** Fit everything in view, but never zoom in past 1.4x (a small graph would fill the screen). */
@@ -255,6 +307,14 @@
   });
 
 
+  /** Centre the view on a node picked from the search list. */
+  function onFocus(ev: Event) {
+    const n = cy?.getElementById(`e${(ev as CustomEvent<number>).detail}`);
+    if (!n || n.empty()) return;
+    userMoved = true;
+    cy.animate({ center: { eles: n }, zoom: Math.max(cy.zoom(), 1) }, { duration: 250 });
+  }
+
   function onKey(ev: KeyboardEvent) {
     if (app.ask) return;
     const t = ev.target as HTMLElement;
@@ -387,6 +447,7 @@
     if (app.graph.entities.length) fitView();
     window.addEventListener("keydown", onKey);
     window.addEventListener("mnemo-card-drop", onCardDrop);
+    window.addEventListener("mnemo-focus", onFocus);
     // Tiling window managers (Hyprland, Sway, i3) resize the window after it opens:
     // fit the graph once the panel has its real size.
     const touched = () => (userMoved = true);
@@ -400,6 +461,7 @@
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mnemo-card-drop", onCardDrop);
+      window.removeEventListener("mnemo-focus", onFocus);
       ro.disconnect();
       cy.destroy();
     };

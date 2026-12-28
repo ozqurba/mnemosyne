@@ -6,6 +6,10 @@
   import LeftPanel from "./lib/LeftPanel.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
   import Viewer from "./lib/Viewer.svelte";
+  import Dock from "./lib/Dock.svelte";
+  import ImportPreview from "./lib/ImportPreview.svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { batchUseful, type RunDone } from "./lib/api";
 
   let cases = $state<CaseInfo[]>([]);
   let root = $state("");
@@ -35,6 +39,7 @@
 
   async function open(slug: string) {
     try {
+      if (app.caseInfo && app.caseInfo.slug !== slug) app.preview = null; // a review belongs to its case
       app.caseInfo = await api.caseOpen(slug);
       app.selection = [];
       localStorage.setItem("last-case", slug);
@@ -89,7 +94,12 @@
       else if (ev.key === "Enter") { ev.preventDefault(); app.ask.resolve(true); }
       return;
     }
-    if (!app.caseInfo || isTyping(ev.target)) return;
+    if (app.caseInfo && ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "j") {
+      ev.preventDefault();
+      app.dock.open = !app.dock.open;
+      return;
+    }
+    if (!app.caseInfo || isTyping(ev.target) || app.preview) return;
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.key.toLowerCase() !== "v") return;
     ev.preventDefault();
     const c = await act(() => api.clipboardPaste());
@@ -105,12 +115,35 @@
     tick();
     const t = setInterval(tick, 10_000);
     window.addEventListener("keydown", onKeyPaste);
+    app.dock.height = Number(localStorage.getItem("dock-h")) || 260;
+    const unsub: Promise<() => void>[] = [
+      listen<{ id: number; line: string; err: boolean }>("run-output", (ev) => {
+        const r = app.runs.find((r) => r.id === ev.payload.id);
+        if (!r) return;
+        r.lines.push({ text: ev.payload.line, err: ev.payload.err });
+        if (r.lines.length > 5000) r.lines.splice(0, r.lines.length - 5000);
+      }),
+      listen<RunDone>("run-done", (ev) => {
+        const d = ev.payload;
+        const r = app.runs.find((r) => r.id === d.id);
+        if (!r) return;
+        r.ended = Date.now();
+        r.batch = d.batch;
+        r.error = d.error;
+        r.state = d.cancelled ? "cancelled" : d.batch ? "done" : "failed";
+        if (d.batch && !batchUseful(d.batch)) toast(`${d.tool}: nothing new found for ${d.value}`);
+        else if (d.batch && !app.preview && !app.ask) app.preview = d.batch;
+        else if (d.batch) toast(`${d.tool} finished: ${d.batch.notes[0] ?? ""}`);
+        else if (!d.cancelled) toast(`${d.tool}: ${d.error ?? "failed"}`, true);
+      }),
+    ];
     const onResize = () => (winW = window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("resize", onResize);
       clearInterval(t);
       window.removeEventListener("keydown", onKeyPaste);
+      unsub.forEach((u) => u.then((f) => f()));
     };
   });
 </script>
@@ -156,7 +189,10 @@
     <main style="grid-template-columns: {left}px 5px minmax(0, 1fr) 5px {right}px">
       <section class="panel"><LeftPanel /></section>
       <div class="split" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag("left", e)}></div>
-      <section class="graph"><Graph /></section>
+      <section class="center">
+        <div class="graph"><Graph /></div>
+        <Dock />
+      </section>
       <div class="split" role="separator" aria-orientation="vertical" onpointerdown={(e) => drag("right", e)}></div>
       <section class="panel"><RightPanel /></section>
     </main>
@@ -166,6 +202,7 @@
     <div class="toast" class:error={app.toastError}>{app.toast}</div>
   {/if}
   {#if app.viewerCard !== null}<Viewer />{/if}
+  {#if app.preview}<ImportPreview />{/if}
   {#if app.ask}
     <div class="ask-back" role="presentation" onclick={() => app.ask?.resolve(false)}>
       <div class="ask" role="alertdialog" aria-label="Confirm" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
@@ -192,7 +229,8 @@
   .case { font-weight: 600; }
   main { flex: 1; display: grid; min-height: 0; min-width: 0; }
   .panel { background: var(--panel); overflow: auto; min-width: 0; }
-  .graph { position: relative; min-width: 0; min-height: 0; }
+  .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .graph { position: relative; flex: 1; min-width: 0; min-height: 0; }
   .split { cursor: col-resize; background: var(--line); }
   .split:hover { background: var(--line-strong); }
   .cases { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; }

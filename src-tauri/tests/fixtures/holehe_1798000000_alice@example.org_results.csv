@@ -1,0 +1,5 @@
+name,domain,method,frequent_rate_limit,rateLimit,exists,emailrecovery,phoneNumber,others
+github,github.com,register,False,False,True,,,
+twitter,twitter.com,register,False,False,False,,,
+spotify,spotify.com,register,False,False,True,a***@e*****.org,,
+instagram,instagram.com,register,False,True,False,,,

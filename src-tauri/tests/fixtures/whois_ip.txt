@@ -1,0 +1,37 @@
+% This is the RIPE Database query service.
+% The objects are in RPSL format.
+%
+% The RIPE Database is subject to Terms and Conditions.
+% See https://docs.db.ripe.net/terms-conditions.html
+
+% Note: this output has been filtered.
+%       To receive output for a database update, use the "-B" flag.
+
+% Information related to '93.184.212.0 - 93.184.215.255'
+
+% Abuse contact for '93.184.212.0 - 93.184.215.255' is 'abuse@edg.io'
+
+inetnum:        93.184.212.0 - 93.184.215.255
+netname:        EDGECAST-NETBLK-03
+descr:          NETBLK-03-EU-93-184-212-0-22
+country:        EU
+admin-c:        DS7892-RIPE
+tech-c:         DS7892-RIPE
+status:         ASSIGNED PA
+mnt-by:         MNT-EDGECAST
+created:        2012-06-22T21:48:10Z
+last-modified:  2012-06-22T21:48:10Z
+source:         RIPE # Filtered
+
+person:         Derrick Sawyer
+address:        11811 N. Tatum Blvd, Suite 3031, Phoenix, AZ 85028
+phone:          +18773343236
+nic-hdl:        DS7892-RIPE
+created:        2010-08-25T18:44:19Z
+last-modified:  2023-06-17T01:13:31Z
+source:         RIPE
+mnt-by:         MNT-EDGECAST
+
+% This query was served by the RIPE Database Query Service version 1.125.2 (BUSA)
+
+
