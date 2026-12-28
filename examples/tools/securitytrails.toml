@@ -1,0 +1,21 @@
+# A domain's DNS now: its IPs, mail and name servers. Needs your SecurityTrails key (free).
+# The key goes only to SecurityTrails.
+name = "SecurityTrails"
+takes = ["Domain"]
+output = "json-fields"
+fields = ["subdomains = subdomain_count"]
+link = "DNS (SecurityTrails)"
+about = "IPs, mail and name servers of a domain, count of subdomains (your SecurityTrails key)"
+sends = "SecurityTrails"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at securitytrails.com"
+homepage = "https://securitytrails.com"
+
+[nodes]
+"current_dns.a.values.*.ip" = "IP"
+"current_dns.aaaa.values.*.ipv6" = "IP"
+"current_dns.mx.values.*.hostname" = "Host"
+"current_dns.ns.values.*.nameserver" = "Host"
+
+[request]
+url = "https://api.securitytrails.com/v1/domain/{value}"
+headers = { "APIKEY" = "{key:securitytrails}", "Accept" = "application/json" }

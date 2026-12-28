@@ -34,6 +34,8 @@ export const app = $state({
   dragCard: null as { id: number; x: number; y: number; label: string } | null,
   ask: null as { message: string; ok: string; resolve: (yes: boolean) => void } | null,
   /** The "Open links in" chooser is open; resolves with false when cancelled. */
+  /** The API keys page is open. */
+  keysOpen: false,
   pickBrowser: null as { resolve: (chosen: boolean) => void } | null,
   /** Candidates waiting for review before they go on the graph. */
   preview: null as Batch | null,

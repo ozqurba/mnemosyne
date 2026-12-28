@@ -159,10 +159,12 @@ impl Procs {
             .join("runs")
             .join(format!("{}-{folder}-{safe}", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let command = std::iter::once(Path::new(&plan.program).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default())
-            .chain(plan.args.iter().map(|a| shell_quote(a)))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let command = plan.shown.clone().unwrap_or_else(|| {
+            std::iter::once(Path::new(&plan.program).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default())
+                .chain(plan.args.iter().map(|a| shell_quote(a)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
         std::fs::write(dir.join("command.txt"), format!("{command}\n")).map_err(|e| e.to_string())?;
 
         let mut child = Command::new(&plan.program)
@@ -171,11 +173,16 @@ impl Procs {
             .env("PATH", path_env())
             .env("PYTHONUNBUFFERED", "1")
             .env("NO_COLOR", "1")
-            .stdin(Stdio::null())
+            .envs(plan.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .stdin(if plan.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Could not start {tool}: {e}"))?;
+        if let (Some(text), Some(mut input)) = (plan.stdin.as_ref(), child.stdin.take()) {
+            // Small (a curl config): written at once, then closed so the program goes on.
+            input.write_all(text.as_bytes()).map_err(|e| format!("Could not start {tool}: {e}"))?;
+        }
         let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
         let out = child.stdout.take().ok_or("no stdout")?;
         let err = child.stderr.take().ok_or("no stderr")?;

@@ -1,0 +1,23 @@
+# Abuse reports about an IP over the last 90 days. Needs your AbuseIPDB key (free).
+# The key goes only to AbuseIPDB.
+name = "AbuseIPDB"
+takes = ["IP"]
+output = "json-fields"
+fields = [
+  "abuse_score = data.abuseConfidenceScore",
+  "reports = data.totalReports",
+  "usage = data.usageType",
+  "isp = data.isp",
+  "tor = data.isTor",
+  "last_reported = data.lastReportedAt",
+]
+nodes = { "data.hostnames" = "Host" }
+link = "hostname"
+about = "Abuse score and reports of an IP, last 90 days (your AbuseIPDB key)"
+sends = "AbuseIPDB"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at abuseipdb.com"
+homepage = "https://www.abuseipdb.com"
+
+[request]
+url = "https://api.abuseipdb.com/api/v2/check?ipAddress={value}&maxAgeInDays=90"
+headers = { "Key" = "{key:abuseipdb}", "Accept" = "application/json" }

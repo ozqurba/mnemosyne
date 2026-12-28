@@ -3,7 +3,7 @@
   // the check runs on the button, or at start only if the box is ticked.
   import { onMount } from "svelte";
   import { api, errText, type AppInfo, type UpdateInfo } from "./api";
-  import { chooseBrowser, linkPrefs, toast } from "./state.svelte";
+  import { app, chooseBrowser, linkPrefs, toast } from "./state.svelte";
 
   let open = $state(false);
   let info = $state<AppInfo | null>(null);
@@ -58,6 +58,7 @@
       <hr />
       <div class="small">Links open in <strong>{prefs.browser ? (prefs.browser === "system" ? "the default browser" : prefs.name + (prefs.private ? ", private" : "")) : "a browser you pick the first time"}</strong>
         · <button class="link" onclick={change}>Change</button></div>
+      <div class="small">API keys for Shodan, VirusTotal… · <button class="link" onclick={() => ((open = false), (app.keysOpen = true))}>Keys</button></div>
       <p class="muted small">The check asks api.github.com for the newest release; GitHub sees your IP. It never runs unless you press the button or tick the box.</p>
     </div>
   {/if}
@@ -65,6 +66,7 @@
 
 <style>
   .about { position: relative; }
+  hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 2px 0; }
   .brand { font-weight: 700; letter-spacing: 0.02em; padding: 2px 6px; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #d23030; margin-left: 5px; vertical-align: top; }
   /* fixed: the header clips anything that overflows it */

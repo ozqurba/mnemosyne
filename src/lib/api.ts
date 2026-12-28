@@ -62,6 +62,7 @@ export type ToolInfo = {
   /** It connects to the target itself (a scan): asked before every run. */
   active: boolean;
 };
+export type KeyInfo = { name: string; title: string; get_url: string; set: boolean; saved: string; hint: string };
 export type Browser = { id: string; name: string; private: boolean; always_private: boolean; path: string };
 export type RunStarted = { id: number; tool: string; value: string; command: string; dir: string };
 export type RunDone = {
@@ -87,6 +88,8 @@ export type LibTool = {
   homepage: string;
   /** Who sees the value when it runs. */
   sends: string;
+  /** API keys it needs: [name, saved]. */
+  keys: [string, boolean][];
   /** Its program is found on this computer. */
   installed: boolean;
   /** Path of a different program of the same name, found instead. */
@@ -140,6 +143,9 @@ export const api = {
   tools: () => invoke<ToolInfo[]>("tools_list"),
   toolTrust: (id: string) => invoke<void>("tool_trust", { id }),
   toolsFolder: () => invoke<string>("tools_folder"),
+  keys: () => invoke<KeyInfo[]>("keys_list"),
+  keySet: (name: string, value: string) => invoke<void>("key_set", { name, value }),
+  keyRemove: (name: string) => invoke<void>("key_remove", { name }),
   browsers: () => invoke<Browser[]>("browsers_list"),
   openLink: (url: string, browser: string, isPrivate: boolean) => invoke<void>("open_link", { url, browser, private: isPrivate }),
   library: () => invoke<LibTool[]>("library_list"),

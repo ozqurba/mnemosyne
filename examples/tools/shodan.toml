@@ -1,0 +1,16 @@
+# Everything Shodan has on an IP: ports, banners' products, names, CVEs, place. Needs your
+# Shodan key (Keys, under the name at the top left). The key goes only to Shodan.
+name = "Shodan"
+takes = ["IP"]
+output = "json-fields"
+fields = ["ports", "org", "isp", "asn", "os", "vulns", "tags", "city", "country = country_name", "lat = latitude", "lon = longitude", "products = data.*.product"]
+nodes = { hostnames = "Host", domains = "Domain" }
+link = "seen by Shodan"
+about = "Ports, products, names, CVEs and place of an IP (your Shodan key)"
+sends = "Shodan"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at account.shodan.io"
+homepage = "https://www.shodan.io"
+
+[request]
+url = "https://api.shodan.io/shodan/host/{value}?key={key:shodan}"
+not_found_ok = true

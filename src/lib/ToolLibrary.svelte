@@ -3,7 +3,7 @@
   // on nodes of the types it takes. The program itself is installed by the user.
   import { onMount } from "svelte";
   import { api, errText, type LibTool } from "./api";
-  import { ask, toast } from "./state.svelte";
+  import { app, ask, toast } from "./state.svelte";
 
   let { onclose, onadded }: { onclose: () => void; onadded: () => void } = $props();
 
@@ -16,12 +16,19 @@
   const load = () =>
     api.library().then((l) => ((list = l), (loaded = true))).catch((e) => toast(errText(e), true));
   onMount(load);
+  // Back from the keys page: show which keys are saved now.
+  let wasOpen = false;
+  $effect(() => {
+    if (wasOpen && !app.keysOpen) load();
+    wasOpen = app.keysOpen;
+  });
 
   async function add(t: LibTool, replace = false) {
     if (replace && !(await ask(`Your ${t.file} differs from the library's. Replace it?\n\nYours is kept next to it as ${t.file}.old.`, "Replace"))) return;
     try {
       await api.libraryAdd(t.file, replace);
-      toast(t.installed ? `${t.name} added: select a node (${t.takes.join(", ")}) to run it` : `${t.name} added. Install it to use it (see below its name)`);
+      if (t.keys.some(([, set]) => !set)) toast(`${t.name} added. It needs your ${t.keys.filter(([, s]) => !s).map(([k]) => k).join(", ")} key: Add key`);
+      else toast(t.installed ? `${t.name} added: select a node (${t.takes.join(", ")}) to run it` : `${t.name} added. Install it to use it (see below its name)`);
       onadded();
       load();
     } catch (e) {
@@ -71,6 +78,13 @@
             {/if}
           </div>
           <div>{t.about}</div>
+          {#if t.keys.length}
+            <div class="small">
+              <span class="keychip">Needs your key</span>
+              {#each t.keys as [k, set]}<span class={set ? "ok" : "warn"}>{k}{set ? " ✓" : " (not set)"}</span>{" "}{/each}
+              {#if t.keys.some(([, set]) => !set)}<button class="link" onclick={() => (app.keysOpen = true)}>Add key</button>{/if}
+            </div>
+          {/if}
           {#if t.sends}<div class="small"><span class="net">Who sees the value</span> {t.sends}</div>{/if}
           <div class="mono small cmd" title="What it runs; {'{value}'} is the node's value">{t.command}</div>
           <div class="small">
@@ -106,6 +120,7 @@
   .top { gap: 6px; align-items: center; flex-wrap: wrap; }
   .chip { font-size: 11px; border: 1px solid var(--line-strong); border-radius: 9px; padding: 0 6px; color: #444; }
   .net { font-size: 11px; border-radius: 9px; padding: 0 6px; background: #fff2d6; color: #7a5200; }
+  .keychip { font-size: 11px; border-radius: 9px; padding: 0 6px; background: #e8efff; color: #1e3f8a; margin-right: 4px; }
   .cmd { color: #555; word-break: break-all; }
   .ok { color: #1d7a36; font-size: 12px; }
   .warn { color: #a0461d; }

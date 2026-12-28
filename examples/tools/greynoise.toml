@@ -1,0 +1,15 @@
+# Is this IP scanning the whole internet (noise), or a known service (riot)? Needs your
+# GreyNoise key (free community plan). The key goes only to GreyNoise.
+name = "GreyNoise"
+takes = ["IP"]
+output = "json-fields"
+fields = ["classification", "noise", "riot", "greynoise_name = name", "last_seen"]
+about = "Internet scanner or known service? (your GreyNoise key)"
+sends = "GreyNoise"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at greynoise.io"
+homepage = "https://www.greynoise.io"
+
+[request]
+url = "https://api.greynoise.io/v3/community/{value}"
+headers = { "key" = "{key:greynoise}" }
+not_found_ok = true

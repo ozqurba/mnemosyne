@@ -29,6 +29,7 @@ csv = "1"
 portable-pty = "0.9"
 base64 = "0.22"
 kamadak-exif = "0.6"
+keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "crypto-rust", "async-io"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "3", features = ["v2_40"] }

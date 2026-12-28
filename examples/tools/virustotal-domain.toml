@@ -1,0 +1,21 @@
+# What VirusTotal knows about a domain: how many engines flag it, its reputation, registrar.
+# Needs your VirusTotal key (free). The key goes only to VirusTotal.
+name = "VirusTotal"
+takes = ["Domain"]
+output = "json-fields"
+fields = [
+  "malicious = data.attributes.last_analysis_stats.malicious",
+  "suspicious = data.attributes.last_analysis_stats.suspicious",
+  "reputation = data.attributes.reputation",
+  "registrar = data.attributes.registrar",
+  "categories = data.attributes.categories.*",
+  "tags = data.attributes.tags",
+]
+about = "Engines flagging the domain, reputation, registrar, categories (your VirusTotal key)"
+sends = "VirusTotal"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at virustotal.com"
+homepage = "https://www.virustotal.com"
+
+[request]
+url = "https://www.virustotal.com/api/v3/domains/{value}"
+headers = { "x-apikey" = "{key:virustotal}" }

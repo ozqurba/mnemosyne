@@ -138,8 +138,8 @@ Each milestone ends with something I can open and use.
 | M14 | Tool library | More ready tool files (theHarvester, httpx, amass, exiftool…) and a page to add them from the app | done: 12 tools, who sees the value, install hints, same-name check; exiftool left out (it reads files, and photo GPS is read already) |
 
 | M15 | Easier use | Tool buttons near the top; ask before tools that touch the target; open links in a browser you pick (private window) | done |
-| M16 | Your own keys | API keys in the system's key store (Secret Service / Keychain / Credential Manager), given to tools as environment variables; VirusTotal, Shodan, Hunter, HaveIBeenPwned, SecurityTrails, IntelX | next |
-| M17 | Browser extension | Firefox and Chromium; native messaging, no open port; pick case and node, the page is read for emails, names, profiles, phones…, matched against what the node already has, and sent to the review window with the page as evidence; install from the app | |
+| M16 | Your own keys | API keys in the system's key store (Secret Service / Keychain / Credential Manager), given to tools as environment variables; VirusTotal, Shodan, Hunter, HaveIBeenPwned, SecurityTrails, IntelX | done: web APIs get the key through curl's input; AbuseIPDB and GreyNoise instead of IntelX (its search takes two calls) |
+| M17 | Browser extension | Firefox and Chromium; native messaging, no open port; pick case and node, the page is read for emails, names, profiles, phones…, matched against what the node already has, and sent to the review window with the page as evidence; install from the app | next |
 | M18 | Leads | Rules that point at what was missed (username not searched on other sites, email not checked, same avatar on two accounts…) and a visit list worked through with the extension; no headless crawling | |
 | M19 | Case report | PDF/HTML report of chosen nodes, evidence, timeline and sources | |
 

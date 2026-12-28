@@ -1,0 +1,15 @@
+# Data breaches an email address was in. Needs your Have I Been Pwned key (paid).
+# The key and the address go only to haveibeenpwned.com.
+name = "Have I Been Pwned"
+takes = ["Email"]
+output = "json-fields"
+fields = ["breaches = *.Name"]
+about = "Breaches the address was in (your HIBP key)"
+sends = "haveibeenpwned.com"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at haveibeenpwned.com/API/Key"
+homepage = "https://haveibeenpwned.com"
+
+[request]
+url = "https://haveibeenpwned.com/api/v3/breachedaccount/{value}?truncateResponse=true"
+headers = { "hibp-api-key" = "{key:hibp}" }
+not_found_ok = true

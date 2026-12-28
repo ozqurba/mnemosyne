@@ -1,0 +1,15 @@
+# Email addresses at a domain, and the pattern they follow. Needs your Hunter key (free plan:
+# 10 addresses a search). The key goes only to Hunter.
+name = "Hunter.io"
+takes = ["Domain"]
+output = "json-fields"
+fields = ["organization = data.organization", "email_pattern = data.pattern"]
+nodes = { "data.emails.*.value" = "Email" }
+link = "email at domain"
+about = "Email addresses at a domain and their pattern (your Hunter key)"
+sends = "Hunter.io"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at hunter.io"
+homepage = "https://hunter.io"
+
+[request]
+url = "https://api.hunter.io/v2/domain-search?domain={value}&limit=10&api_key={key:hunter}"

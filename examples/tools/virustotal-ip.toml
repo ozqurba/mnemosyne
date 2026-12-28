@@ -1,0 +1,21 @@
+# What VirusTotal knows about an IP. Needs your VirusTotal key. The key goes only to VirusTotal.
+name = "VirusTotal"
+takes = ["IP"]
+output = "json-fields"
+fields = [
+  "malicious = data.attributes.last_analysis_stats.malicious",
+  "suspicious = data.attributes.last_analysis_stats.suspicious",
+  "reputation = data.attributes.reputation",
+  "as_owner = data.attributes.as_owner",
+  "asn = data.attributes.asn",
+  "network = data.attributes.network",
+  "country = data.attributes.country",
+]
+about = "Engines flagging the IP, reputation, network owner (your VirusTotal key)"
+sends = "VirusTotal"
+install = "curl comes with Linux, macOS and Windows 10+; get a key at virustotal.com"
+homepage = "https://www.virustotal.com"
+
+[request]
+url = "https://www.virustotal.com/api/v3/ip_addresses/{value}"
+headers = { "x-apikey" = "{key:virustotal}" }

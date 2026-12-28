@@ -36,6 +36,12 @@ pub struct Plan {
     pub args: Vec<String>,
     /// Shown in the run list.
     pub name: String,
+    /// Written to the program's input (curl's config for web requests: keys stay off the command line).
+    pub stdin: Option<String>,
+    /// Extra environment, e.g. an API key for a script.
+    pub env: Vec<(String, String)>,
+    /// The command as shown and saved, with keys as {key:name}. None: built from program and args.
+    pub shown: Option<String>,
 }
 
 pub fn which(program: &str) -> Option<PathBuf> {
@@ -110,7 +116,7 @@ pub fn plan(id: &str, kind: &str, value: &str) -> Result<Plan, String> {
         "spiderfoot" => vec![s("-s"), v, s("-u"), s("passive"), s("-o"), s("json"), s("-q")],
         _ => return Err(format!("Unknown tool {id}")),
     };
-    Ok(Plan { program, args, name: id.into() })
+    Ok(Plan { program, args, name: id.into(), stdin: None, env: vec![], shown: None })
 }
 
 /// Read a finished run. `dir` is the run's own folder (tool files land there),

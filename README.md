@@ -167,10 +167,47 @@ install it). **Add** puts its button on nodes of those types.
 | IP location | IP | city, country, network, map position | ipinfo.io |
 | nmap, traceroute | IP, Host, Domain | ports and services; route | the target |
 | PhoneInfoga | Phone | country, carrier, line type | nobody (basic scan) |
+| Shodan 🔑 | IP | ports, products, names, CVEs, place | Shodan |
+| VirusTotal 🔑 | Domain, IP | engines flagging it, reputation, registrar or network owner | VirusTotal |
+| Hunter.io 🔑 | Domain | email addresses and their pattern | Hunter.io |
+| Have I Been Pwned 🔑 | Email | breaches it was in | haveibeenpwned.com |
+| SecurityTrails 🔑 | Domain | IPs, mail and name servers | SecurityTrails |
+| AbuseIPDB 🔑 | IP | abuse score and reports | AbuseIPDB |
+| GreyNoise 🔑 | IP | internet scanner or known service | GreyNoise |
+
+🔑: needs your own API key (see below).
 
 crt.sh, urlscan.io, Shodan InternetDB and IP location need only `curl`. When another program
 has the same name (Python's `httpx`), the library says so and the button stays off. If you
 changed a file the library also has, it is left alone; **Replace** keeps yours as `.toml.old`.
+
+### API keys
+
+Tools marked 🔑 use your own key. Click **Mnemosyne** at the top left, then **Keys**: paste a
+key, and it goes to the system's key store (KWallet, GNOME Keyring or KeePassXC on Linux, the
+Keychain on macOS, Credential Manager on Windows). It is never written to a file, a case or
+an export, and the app shows only its last four characters. There is no Mnemosyne server: a key
+goes only to its own service, when a tool that needs it runs, and the tool library says which
+key each tool needs. On Linux, a Secret Service must be running (KDE and GNOME have one).
+
+For web APIs the key reaches `curl` on its input, never on the command line, and the saved
+command shows `{key:shodan}` in its place. Your own tools can use keys the same way:
+
+```toml
+name = "My API"
+takes = ["Domain"]
+output = "json-fields"
+fields = ["score = data.score"]
+nodes = { "data.hosts.*.name" = "Host" }
+
+[request]
+url = "https://api.example.com/v1/lookup?q={value}"
+headers = { "Authorization" = "Bearer {key:my-api}" }
+```
+
+or give a script its key in the environment: `env = { MY_API_KEY = "{key:my-api}" }`.
+Add the key under **Keys** with *Other key name*. A web answer of HTTP 401 or 403 says the key
+was refused; `not_found_ok = true` reads HTTP 404 as "nothing found".
 
 ### Your own tools
 
@@ -193,7 +230,7 @@ through a shell. `output` says how to read the result:
 | `text` | domains, hosts, IPs, emails, URLs, hashes… picked out of whatever it prints |
 | `lines` | your regexes, one `[[lines]]` block each with `pattern` and `type`; the group named `value` is the node, other named groups become fields |
 | `json` | Mnemosyne JSON, the same as `mnemo push`: for your own scripts |
-| `json-fields` | any JSON object: `fields = ["ports", "org"]` go on the node, `nodes = { hostnames = "Host" }` become new nodes; one JSON line among other output is found |
+| `json-fields` | any JSON: `fields = ["ports", "country = country_name"]` go on the node, `nodes = { hostnames = "Host" }` become new nodes; `*` in a path is every item of a list (`data.emails.*.value`); one JSON line among other output is found |
 | `nmap-xml` | `nmap -oX -`: IPs, PTR names, open ports, services, OS guess |
 
 In `command`, `{tools}` is the tools folder, for a script kept next to its `.toml` file. A
@@ -315,4 +352,4 @@ ydotool, wtype, grim).
 ---
 
 ## Türkçe özet
-Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Araç düğmeleri düğüm panelinin en üstündedir; hedefe doğrudan bağlanan araçlar (nmap, traceroute, httpx) her seferinde sorar. Bir düğüm bir web sayfasını gösteriyorsa **Open in browser** altında listelenir; ilk tıklamada hangi tarayıcının (Firefox, Tor Browser, Mullvad, Brave, Chromium…) ve gizli pencerenin kullanılacağı sorulur, sol üstteki addan değiştirilir. **+ More tools** araç kütüphanesini açar: theHarvester, subfinder, amass, crt.sh, dnstwist, urlscan.io, httpx, Shodan InternetDB, IP location, nmap, traceroute ve PhoneInfoga. Her birinde komut, kurulu olup olmadığı, nasıl kurulacağı ve değeri kimin göreceği yazar; **Add** düğmesini ekler. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.
+Mnemosyne bir dedektif masası: ortada grafik, solda vaka bilgisi, sağda ekran görüntüleri ve notlar. `./install.sh` derleyip kullanıcıya kurar (sudo gerekmez, menüde görünür). Hyprland dahil her Wayland ve X11 masaüstünde çalışır. Hyprland'de saydamlık istemiyorsan yukarıdaki pencere kuralını ekle. Fotoğraflar SHA-256 ile saklanır ve `MANIFEST.csv`'ye yazılır; panodan kaldırmak dosyayı silmez. Bir düğüm seçip soldaki **Run a tool** ile dig, whois, Sherlock, Maigret, Holehe veya SpiderFoot çalıştırılır; sonuç önce bir onay penceresine gelir. Shodan, VirusTotal, Hunter, HIBP, SecurityTrails, AbuseIPDB ve GreyNoise kendi API anahtarınla çalışır: sol üstte **Mnemosyne → Keys**'e anahtarı yapıştır; sistemin anahtar kasasına (KWallet, GNOME Keyring, Keychain, Credential Manager) gider, dosyaya, vakaya ve dışa aktarıma hiç yazılmaz, yalnızca kendi servisine gider. Araç düğmeleri düğüm panelinin en üstündedir; hedefe doğrudan bağlanan araçlar (nmap, traceroute, httpx) her seferinde sorar. Bir düğüm bir web sayfasını gösteriyorsa **Open in browser** altında listelenir; ilk tıklamada hangi tarayıcının (Firefox, Tor Browser, Mullvad, Brave, Chromium…) ve gizli pencerenin kullanılacağı sorulur, sol üstteki addan değiştirilir. **+ More tools** araç kütüphanesini açar: theHarvester, subfinder, amass, crt.sh, dnstwist, urlscan.io, httpx, Shodan InternetDB, IP location, nmap, traceroute ve PhoneInfoga. Her birinde komut, kurulu olup olmadığı, nasıl kurulacağı ve değeri kimin göreceği yazar; **Add** düğmesini ekler. Alttaki terminalde (`Ctrl+J`) istediğin komutu çalıştırıp çıktıyı seçerek **Send to graph** ile aynı pencereye aktarabilirsin. Her çalıştırmanın dosyaları `runs/` altında kalır. Grafik araç çubuğundaki **Export** PNG, SVG, CSV tabloları ve Constellation CSV'sini `exports/` altına yazar; **Leave out people** kişi düğümlerini dışarıda bırakır. Dışarıdan veri için dosyayı vakanın `imports/` klasörüne bırak ya da `mnemo push` kullan (`mnemo push --help`). URL, Domain ya da Host düğümünde **Capture page** sayfayı ayrı, gizli bir pencerede açar; **Capture** tam sayfa görüntüsünü, HTML'yi, adresi, saati ve SHA-256 değerlerini vakaya kaydeder. archive.org kutuları isteğe bağlıdır ve varsayılan olarak kapalıdır. Alttaki **Timeline** sekmesi tarihli bağlantıları, alanlardaki tarihleri ve kanıtları zaman sırasıyla listeler; bir olaya tıklamak düğümlerini grafikte gösterir. **Map** (`M`) düğümleri dünya haritasında gösterir: `lat`/`lon` alanları, "Malatya" ya da "Kadıköy, İstanbul" gibi Location düğümleri, `address` ve `city` alanları uygulamanın içindeki 120 bin yerlik listeyle (Türkiye'nin tüm ilçe ve köyleri dahil) internetsiz eşleşir. Arama kutusu kasabaları anında bulur; **Search online** sokak ve bina için metni OpenStreetMap'e gönderir. **Street map** gerçek sokak haritasını açar. Windows (.msi/.exe) ve macOS (.dmg) paketleri de Releases'ta; imzasız oldukları için ilk açılışta sistem bir kez sorar. Sol üstteki **Mnemosyne** adına tıklayıp **Check for updates** ile yeni sürüm olup olmadığına bakılır; sen basmadıkça hiçbir şey sorulmaz.

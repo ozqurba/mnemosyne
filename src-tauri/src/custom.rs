@@ -27,7 +27,14 @@ pub struct ToolFile {
     /// Node types it runs on.
     pub takes: Vec<String>,
     /// Program and arguments; `{value}` is replaced by the node's value.
+    #[serde(default)]
     pub command: Vec<String>,
+    /// A web API call made with curl instead of a command (keys go to curl on its input).
+    #[serde(default)]
+    pub request: Option<Request>,
+    /// Environment for the program; `{key:name}` is a key from the key store.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
     #[serde(default = "default_output")]
     pub output: String,
     #[serde(default)]
@@ -66,6 +73,32 @@ pub struct ToolFile {
     #[serde(default)]
     pub homepage: String,
 }
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    /// `{value}` (URL-encoded) and `{key:name}`.
+    pub url: String,
+    #[serde(default = "get")]
+    pub method: String,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+    /// Body for POST; `{value}` and `{key:name}` work here too.
+    #[serde(default)]
+    pub data: String,
+    /// HTTP 404 means "nothing found" (HaveIBeenPwned), not an error.
+    #[serde(default)]
+    pub not_found_ok: bool,
+}
+
+fn get() -> String {
+    "GET".into()
+}
+
+/// curl's arguments for a request; the rest comes on its input (see `curl_config`).
+const CURL: [&str; 6] = ["curl", "-sS", "--max-time", "60", "--config", "-"];
+/// curl prints this after the answer, so the HTTP status can be read.
+const STATUS_MARK: &str = "<<mnemosyne-http-status>>";
 
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -132,12 +165,41 @@ pub fn parse_file(text: &str) -> Result<ToolFile, String> {
     if t.name.trim().is_empty() {
         return Err("name is empty".into());
     }
+    let mut t = t;
+    if let Some(r) = &t.request {
+        if !t.command.is_empty() {
+            return Err("use either command or [request], not both".into());
+        }
+        if !(r.url.starts_with("https://") || r.url.starts_with("http://")) {
+            return Err("request url must start with https://".into());
+        }
+        if !format!("{}{}", r.url, r.data).contains("{value}") {
+            return Err("request needs {value} in its url or data".into());
+        }
+        if !["GET", "POST"].contains(&r.method.as_str()) {
+            return Err("request method must be GET or POST".into());
+        }
+        t.command = CURL.iter().map(|s| s.to_string()).collect();
+    }
+    for name in t.request.iter().flat_map(|r| [r.url.clone(), r.data.clone()].into_iter().chain(r.headers.values().cloned())).chain(t.env.values().cloned()).flat_map(|v| crate::keys::names_in(&v)) {
+        if !crate::keys::valid_name(&name) {
+            return Err(format!("bad key name {{key:{name}}}: use a-z, 0-9, - and _"));
+        }
+    }
+    if t.command.iter().any(|a| a.contains("{key:")) {
+        return Err("keys may not go in command (others can see it): use env = { NAME = \"{key:name}\" }".into());
+    }
+    for k in t.env.keys() {
+        if k.is_empty() || !k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(format!("bad environment name {k:?}"));
+        }
+    }
     match t.command.first() {
-        None => return Err("command is empty".into()),
+        None => return Err("command is empty (or add a [request])".into()),
         Some(p) if p.trim().is_empty() || p.contains("{value}") => return Err("the first word of command must be the program".into()),
         _ => {}
     }
-    if !t.command.iter().any(|a| a.contains("{value}")) {
+    if t.request.is_none() && !t.command.iter().any(|a| a.contains("{value}")) {
         return Err("command needs {value} where the node's value goes".into());
     }
     if !OUTPUTS.contains(&t.output.as_str()) {
@@ -161,6 +223,106 @@ pub fn parse_file(text: &str) -> Result<ToolFile, String> {
         return Err("output = \"json-fields\" needs fields = [...] or nodes = { ... }".into());
     }
     Ok(t)
+}
+
+impl ToolFile {
+    /// The command as the user sees it; keys stay as {key:name}.
+    pub fn shown(&self) -> String {
+        match &self.request {
+            Some(r) => {
+                let mut s = format!("curl {} {}", r.method, r.url);
+                for (k, v) in &r.headers {
+                    s.push_str(&format!(" -H '{k}: {v}'"));
+                }
+                if !r.data.is_empty() {
+                    s.push_str(&format!(" -d '{}'", r.data));
+                }
+                s
+            }
+            None => display(&self.command),
+        }
+    }
+
+    /// Names of the keys it needs.
+    pub fn keys(&self) -> Vec<String> {
+        let mut texts: Vec<String> = self.env.values().cloned().collect();
+        if let Some(r) = &self.request {
+            texts.push(r.url.clone());
+            texts.push(r.data.clone());
+            texts.extend(r.headers.values().cloned());
+        }
+        let mut out: Vec<String> = vec![];
+        for n in texts.iter().flat_map(|t| crate::keys::names_in(t)) {
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+        out
+    }
+}
+
+/// Percent-encode a value for a URL (everything but letters, digits and -._~).
+pub fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+fn curl_quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// curl's config, given on its input: the URL, headers and body with the value and keys in.
+pub fn curl_config(r: &Request, value: &str, get_key: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
+    let enc_key = |n: &str| get_key(n).map(|k| url_encode(&k));
+    let url = crate::keys::fill(&r.url.replace("{value}", &url_encode(value)), &enc_key)?;
+    let mut c = format!("url = {}\n", curl_quote(&url));
+    if r.method != "GET" {
+        c.push_str(&format!("request = {}\n", curl_quote(&r.method)));
+    }
+    c.push_str(&format!("user-agent = {}\n", curl_quote(concat!("Mnemosyne/", env!("CARGO_PKG_VERSION")))));
+    for (k, v) in &r.headers {
+        let v = crate::keys::fill(&v.replace("{value}", value), get_key)?;
+        if k.contains(['\r', '\n', ':']) || v.contains(['\r', '\n']) {
+            return Err("A header may not hold a line break".into());
+        }
+        c.push_str(&format!("header = {}\n", curl_quote(&format!("{k}: {v}"))));
+    }
+    if !r.data.is_empty() {
+        let d = crate::keys::fill(&r.data.replace("{value}", value), get_key)?;
+        c.push_str(&format!("data = {}\n", curl_quote(&d)));
+    }
+    c.push_str(&format!("write-out = {}\n", curl_quote(&format!("\\n{STATUS_MARK} %{{http_code}}\\n"))));
+    Ok(c)
+}
+
+/// A short, readable reason for a failed web request (APIs answer in JSON or HTML).
+fn http_error(t: &ToolFile, code: u16, body: &str) -> String {
+    let text = serde_json::from_str::<serde_json::Value>(body.trim())
+        .ok()
+        .and_then(|j| ["error", "message", "detail", "errors"].iter().find_map(|k| j.get(*k).map(json_text)))
+        .unwrap_or_else(|| {
+            let no_tags = Regex::new(r"(?s)<head.*?</head>|<[^>]+>").map(|re| re.replace_all(body, " ").to_string()).unwrap_or_default();
+            no_tags.split_whitespace().collect::<Vec<_>>().join(" ")
+        });
+    let short: String = text.chars().take(160).collect();
+    let why = match code {
+        401 | 403 if !t.keys().is_empty() => format!(" (the key was refused: check it under Keys{})", if code == 403 { ", or your plan's limits" } else { "" }),
+        429 => " (too many requests: wait, or your plan's limit is reached)".into(),
+        _ => String::new(),
+    };
+    format!("{} answered HTTP {code}{why}{}{short}", t.name, if short.is_empty() { "" } else { ": " })
+}
+
+/// Split curl's output into the answer and its HTTP status.
+pub fn split_status(out: &str) -> (String, Option<u16>) {
+    match out.rfind(STATUS_MARK) {
+        Some(i) => {
+            let code = out[i + STATUS_MARK.len()..].trim().parse().ok();
+            (out[..i].trim_end().to_string(), code)
+        }
+        None => (out.to_string(), None),
+    }
 }
 
 /// `~/` at the start of a word means the home folder (there is no shell to do it);
@@ -243,12 +405,12 @@ pub fn list() -> Vec<ToolInfo> {
                 Ok(t) => ToolInfo {
                     id: format!("x:{stem}"),
                     available: which(&home(&t.command[0])).is_some_and(|p| crate::library::is_right_program(&p, &t)),
-                    about: if t.about.is_empty() { display(&t.command) } else { t.about.clone() },
+                    about: if t.about.is_empty() { t.shown() } else { t.about.clone() },
                     name: t.name.clone(),
                     accepts: t.takes.clone(),
                     custom: true,
                     trusted: is_trusted(&p),
-                    command: display(&t.command),
+                    command: t.shown(),
                     file,
                     error: String::new(),
                     active: t.active,
@@ -280,8 +442,18 @@ pub fn plan(id: &str, value: &str) -> Result<Plan, String> {
         .ok_or_else(|| format!("{} is not installed or not in PATH", t.command[0]))?
         .to_string_lossy()
         .to_string();
+    let env = t
+        .env
+        .iter()
+        .map(|(k, v)| crate::keys::fill(&home(v).replace("{value}", value), &crate::keys::get).map(|v| (k.clone(), v)))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some(r) = &t.request {
+        let stdin = curl_config(r, value, &crate::keys::get)?;
+        let shown = t.shown().replace("{value}", value);
+        return Ok(Plan { program, args: CURL[1..].iter().map(|s| s.to_string()).collect(), name: t.name.clone(), stdin: Some(stdin), env, shown: Some(shown) });
+    }
     let args = t.command[1..].iter().map(|a| home(a).replace("{value}", value)).collect();
-    Ok(Plan { program, args, name: t.name })
+    Ok(Plan { program, args, name: t.name, stdin: None, env, shown: None })
 }
 
 /// Newest file in the run folder that matches a simple `*` pattern.
@@ -303,6 +475,17 @@ pub fn parse(id: &str, kind: &str, value: &str, run_dir: &Path, stdout: &str, de
         stdout.to_string()
     } else {
         fs::read_to_string(find(run_dir, &t.file)?).map_err(|e| e.to_string())?
+    };
+    let text = if t.request.is_some() {
+        let (body, code) = split_status(&text);
+        match code {
+            Some(c) if c < 400 => body,
+            Some(404) if t.request.as_ref().is_some_and(|r| r.not_found_ok) => String::new(),
+            Some(c) => return Err(http_error(&t, c, &body)),
+            None => return Err(format!("{}: no answer (network?)", t.name)),
+        }
+    } else {
+        text
     };
     read_output(&t, kind, value, &text, detail)
 }
@@ -383,20 +566,32 @@ pub fn read_output(t: &ToolFile, kind: &str, value: &str, text: &str, detail: &s
             }
         }
         "json-fields" => {
-            let j: serde_json::Value = serde_json::from_str(text.trim())
-                .or_else(|_| text.lines().find(|l| l.trim_start().starts_with('{')).map(|l| serde_json::from_str(l.trim())).unwrap_or(Ok(serde_json::Value::Null)))
-                .map_err(|e| format!("The tool's answer is not JSON: {e}"))?;
+            let j: serde_json::Value = if text.trim().is_empty() {
+                serde_json::Value::Null // nothing found (HTTP 404 with not_found_ok)
+            } else {
+                serde_json::from_str(text.trim())
+                    .or_else(|_| text.lines().find(|l| l.trim_start().starts_with('{')).map(|l| serde_json::from_str(l.trim())).unwrap_or(Ok(serde_json::Value::Null)))
+                    .map_err(|e| format!("The tool's answer is not JSON: {e}"))?
+            };
             for f in &t.fields {
-                if let Some(v) = json_at(&j, f).map(json_text).filter(|v| !v.is_empty()) {
-                    b.attr(&input, f.rsplit('.').next().unwrap_or(f), &v);
+                // "label = a.b" names the field; else the last part of the path does.
+                let (label, path) = match f.split_once('=') {
+                    Some((l, p)) => (l.trim(), p.trim()),
+                    None => (f.rsplit('.').find(|p| *p != "*").unwrap_or(f), f.as_str()),
+                };
+                let found: Vec<String> = json_all(&j, path).into_iter().map(json_text).filter(|v| !v.is_empty()).collect();
+                if !found.is_empty() {
+                    b.attr(&input, label, &found.join(", "));
                 }
             }
             for (path, node_kind) in &t.nodes {
-                let vals: Vec<String> = match json_at(&j, path) {
-                    Some(serde_json::Value::Array(a)) => a.iter().map(json_text).collect(),
-                    Some(v) => vec![json_text(v)],
-                    None => vec![],
-                };
+                let vals: Vec<String> = json_all(&j, path)
+                    .into_iter()
+                    .flat_map(|v| match v {
+                        serde_json::Value::Array(a) => a.iter().map(json_text).collect(),
+                        v => vec![json_text(v)],
+                    })
+                    .collect();
                 for v in vals.into_iter().filter(|v| !v.is_empty()) {
                     if key(node_kind, &v) == input {
                         continue;
@@ -416,12 +611,21 @@ pub fn read_output(t: &ToolFile, kind: &str, value: &str, text: &str, detail: &s
     Ok(b)
 }
 
-/// `a.b.0` inside a JSON value.
-fn json_at<'a>(v: &'a serde_json::Value, path: &str) -> Option<&'a serde_json::Value> {
-    path.split('.').try_fold(v, |v, part| match v {
-        serde_json::Value::Array(a) => a.get(part.parse::<usize>().ok()?),
-        _ => v.get(part),
-    })
+/// Every value at `a.*.b`: `*` is each item of a list (or each value of an object).
+fn json_all<'a>(v: &'a serde_json::Value, path: &str) -> Vec<&'a serde_json::Value> {
+    let mut cur = vec![v];
+    for part in path.split('.') {
+        cur = cur
+            .into_iter()
+            .flat_map(|v| match (part, v) {
+                ("*", serde_json::Value::Array(a)) => a.iter().collect::<Vec<_>>(),
+                ("*", serde_json::Value::Object(o)) => o.values().collect(),
+                (_, serde_json::Value::Array(a)) => part.parse::<usize>().ok().and_then(|i| a.get(i)).into_iter().collect(),
+                (_, v) => v.get(part).into_iter().collect(),
+            })
+            .collect();
+    }
+    cur.into_iter().filter(|v| !v.is_null()).collect()
 }
 
 /// A JSON value as a field: text as it is, lists joined with ", ".
@@ -589,6 +793,64 @@ mod tests {
         assert_eq!(b.entities[0].attrs.get("carrier").map(String::as_str), Some("Turkcell"));
         assert!(parse_file("name='x'\ntakes=['IP']\ncommand=['x','{value}']\noutput='json-fields'").is_err());
         assert!(home("{tools}/a.py").ends_with("a.py") && !home("{tools}/a.py").contains("{tools}"));
+    }
+
+    #[test]
+    fn web_requests_keep_keys_out_of_sight() {
+        let t = parse_file(include_str!("../../examples/tools/shodan.toml")).unwrap();
+        assert_eq!(t.command[0], "curl");
+        assert_eq!(t.keys(), vec!["shodan"]);
+        let r = t.request.as_ref().unwrap();
+        let key = |n: &str| if n == "shodan" { Ok("S3cr\"et/+key".to_string()) } else { Err("no".into()) };
+        let c = curl_config(r, "192.0.2.1", &key).unwrap();
+        assert!(c.contains(r#"url = "https://api.shodan.io/shodan/host/192.0.2.1?key=S3cr%22et%2F%2Bkey""#), "{c}");
+        assert!(c.contains("write-out = "));
+        // What is shown and saved has the name of the key, not the key.
+        assert!(t.shown().contains("{key:shodan}") && !t.shown().contains("S3cr"));
+        // A value cannot break out of the URL or a header.
+        let vt = parse_file(include_str!("../../examples/tools/virustotal-domain.toml")).unwrap();
+        let c = curl_config(vt.request.as_ref().unwrap(), "a.org/../x?y=1", &|_| Ok("k".into())).unwrap();
+        assert!(c.contains("domains/a.org%2F..%2Fx%3Fy%3D1\""), "{c}");
+        assert!(c.contains(r#"header = "x-apikey: k""#));
+        assert!(curl_config(vt.request.as_ref().unwrap(), "a.org", &|_| Ok("k\nurl = evil".into())).is_err());
+        assert!(curl_config(r, "x", &|_| Err("No key".into())).is_err());
+
+        assert_eq!(split_status("{\"a\":1}\n<<mnemosyne-http-status>> 200\n"), ("{\"a\":1}".to_string(), Some(200)));
+        assert_eq!(split_status("nothing"), ("nothing".to_string(), None));
+        let e = http_error(&t, 401, "<html><head><title>401 Unauthorized</title></head><body><h1>401 Unauthorized</h1>Bad key</body></html>");
+        assert_eq!(e, "Shodan answered HTTP 401 (the key was refused: check it under Keys): 401 Unauthorized Bad key");
+        assert!(http_error(&t, 429, r#"{"error":"Rate limit"}"#).ends_with("reached): Rate limit"));
+
+        let out = r#"{"ip_str":"192.0.2.1","ports":[22,443],"hostnames":["h.example.org"],"domains":["example.org"],"org":"Example","latitude":52.37,"longitude":4.89,"data":[{"product":"OpenSSH"},{"product":"nginx"}]}"#;
+        let b = read_output(&t, "IP", "192.0.2.1", out, "").unwrap();
+        let a = &b.entities[0].attrs;
+        assert_eq!(a.get("ports").map(String::as_str), Some("22, 443"));
+        assert_eq!(a.get("lat").map(String::as_str), Some("52.37"));
+        assert_eq!(a.get("products").map(String::as_str), Some("OpenSSH, nginx"));
+        let mut k = kinds(&b);
+        k.sort();
+        assert_eq!(k, vec!["Domain|example.org", "Host|h.example.org", "IP|192.0.2.1"]);
+
+        let h = parse_file(include_str!("../../examples/tools/hibp.toml")).unwrap();
+        let b = read_output(&h, "Email", "a@b.org", r#"[{"Name":"Adobe"},{"Name":"LinkedIn"}]"#, "").unwrap();
+        assert_eq!(b.entities[0].attrs.get("breaches").map(String::as_str), Some("Adobe, LinkedIn"));
+        let b = read_output(&h, "Email", "a@b.org", "", "").unwrap();
+        assert!(b.entities[0].attrs.is_empty());
+        let hu = parse_file(include_str!("../../examples/tools/hunter.toml")).unwrap();
+        let b = read_output(&hu, "Domain", "b.org", r#"{"data":{"pattern":"{first}","emails":[{"value":"ada@b.org"},{"value":"bob@b.org"}]}}"#, "").unwrap();
+        assert_eq!(b.entities.len(), 3);
+
+        for bad in [
+            "name='x'\ntakes=['IP']\ncommand=['x','{value}','{key:a}']",
+            "name='x'\ntakes=['IP']\n[request]\nurl='file:///{value}'",
+            "name='x'\ntakes=['IP']\n[request]\nurl='https://x/'",
+            "name='x'\ntakes=['IP']\ncommand=['x','{value}']\n[request]\nurl='https://x/{value}'",
+            "name='x'\ntakes=['IP']\ncommand=['x','{value}']\nenv={ 'A B' = '1' }",
+            "name='x'\ntakes=['IP']\n[request]\nurl='https://x/{value}?k={key:../a}'",
+        ] {
+            assert!(parse_file(bad).is_err(), "{bad}");
+        }
+        assert!(parse_file("name='x'\ntakes=['IP']\ncommand=['x','{value}']\nenv={ API_KEY = '{key:shodan}' }").is_ok());
     }
 
     #[test]

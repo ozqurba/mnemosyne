@@ -1,5 +1,6 @@
 <script lang="ts">
   import BrowserPick from "./lib/BrowserPick.svelte";
+  import KeysDialog from "./lib/KeysDialog.svelte";
   import { onMount } from "svelte";
   import { api, errText, type CaseInfo } from "./lib/api";
   import { app, reload, toast, act, undoRedo } from "./lib/state.svelte";
@@ -261,6 +262,7 @@
       </div>
     </div>
   {/if}
+  {#if app.keysOpen}<KeysDialog />{/if}
   {#if app.pickBrowser}<BrowserPick />{/if}
   {#if app.dragCard}
     <div class="drag-ghost" style="left:{app.dragCard.x + 12}px; top:{app.dragCard.y + 12}px">{app.dragCard.label}</div>

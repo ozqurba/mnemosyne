@@ -14,7 +14,8 @@ macro_rules! files {
 const TOOLS: &[(&str, &str)] = files!(
     "theharvester.toml", "subfinder.toml", "amass.toml", "crtsh.toml", "dnstwist.toml", "urlscan.toml",
     "httpx.toml", "shodan-internetdb.toml", "ip-location.toml", "nmap.toml", "traceroute.toml",
-    "phoneinfoga.toml", "my-lookup.toml",
+    "phoneinfoga.toml", "shodan.toml", "virustotal-domain.toml", "virustotal-ip.toml", "hunter.toml", "hibp.toml",
+    "securitytrails.toml", "abuseipdb.toml", "greynoise.toml", "my-lookup.toml",
 );
 const SCRIPTS: &[(&str, &str)] = files!("my-lookup.py");
 
@@ -28,6 +29,8 @@ pub struct LibTool {
     pub install: String,
     pub homepage: String,
     pub sends: String,
+    /// API keys it needs, and whether each is saved.
+    pub keys: Vec<(String, bool)>,
     /// The program it runs is found on this computer.
     pub installed: bool,
     /// A different program of the same name is installed instead.
@@ -38,6 +41,7 @@ pub struct LibTool {
 
 pub fn list() -> Vec<LibTool> {
     let dir = custom::dir();
+    let saved = crate::keys::saved_names();
     TOOLS
         .iter()
         .filter_map(|(file, text)| {
@@ -53,10 +57,11 @@ pub fn list() -> Vec<LibTool> {
                 name: t.name.clone(),
                 takes: t.takes.clone(),
                 about: t.about.clone(),
-                command: t.command.join(" "),
+                command: t.shown(),
                 install: t.install.clone(),
                 homepage: t.homepage.clone(),
                 sends: t.sends.clone(),
+                keys: t.keys().into_iter().map(|k| { let set = saved.contains(&k); (k, set) }).collect(),
                 installed: found.is_some() && other_program.is_empty(),
                 other_program,
                 added: match have {
@@ -141,6 +146,7 @@ mod tests {
             assert!(!t.about.is_empty(), "{f}: no about");
             assert!(!t.install.is_empty(), "{f}: no install hint");
             assert!(t.command.iter().all(|a| !a.contains("~/.config")), "{f}: use {{tools}}, not a Linux path");
+            assert!(t.keys().iter().all(|k| crate::keys::KNOWN.iter().any(|(n, _, _)| n == k)), "{f}: unknown key");
         }
         let names: std::collections::HashSet<_> = TOOLS.iter().map(|(f, _)| *f).collect();
         assert_eq!(names.len(), TOOLS.len());
