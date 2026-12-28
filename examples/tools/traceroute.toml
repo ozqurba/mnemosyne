@@ -5,6 +5,7 @@ command = ["traceroute", "-n", "-q", "1", "-w", "2", "{value}"]
 output = "lines"
 link = "route hop"
 about = "Routers on the way to the target"
+active = true
 sends = "the target itself, and routers on the way"
 install = "Linux: sudo dnf/apt install traceroute · macOS: built in"
 

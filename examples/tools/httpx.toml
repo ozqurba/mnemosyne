@@ -8,6 +8,7 @@ fields = ["status_code", "title", "webserver", "tech", "cdn_name", "final_url"]
 nodes = { url = "URL", a = "IP" }
 link = "web"
 about = "Web server, page title, status, technologies and IPs"
+active = true
 sends = "the target itself: it connects from your IP"
 check = ["-version"]
 check_output = "projectdiscovery"

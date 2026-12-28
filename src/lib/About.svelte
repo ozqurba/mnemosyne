@@ -3,12 +3,18 @@
   // the check runs on the button, or at start only if the box is ticked.
   import { onMount } from "svelte";
   import { api, errText, type AppInfo, type UpdateInfo } from "./api";
-  import { toast } from "./state.svelte";
+  import { chooseBrowser, linkPrefs, toast } from "./state.svelte";
 
   let open = $state(false);
   let info = $state<AppInfo | null>(null);
   let upd = $state<UpdateInfo | null>(null);
   let busy = $state(false);
+  let prefs = $state(linkPrefs());
+  async function change() {
+    open = false;
+    await chooseBrowser();
+    prefs = linkPrefs();
+  }
   let atStart = $state(localStorage.getItem("update-at-start") === "1");
   $effect(() => localStorage.setItem("update-at-start", atStart ? "1" : "0"));
 
@@ -49,6 +55,9 @@
         <button onclick={() => check()} disabled={busy}>{busy ? "Checking…" : "Check for updates"}</button>
       </div>
       <label class="small"><input type="checkbox" bind:checked={atStart} /> Check when Mnemosyne starts</label>
+      <hr />
+      <div class="small">Links open in <strong>{prefs.browser ? (prefs.browser === "system" ? "the default browser" : prefs.name + (prefs.private ? ", private" : "")) : "a browser you pick the first time"}</strong>
+        · <button class="link" onclick={change}>Change</button></div>
       <p class="muted small">The check asks api.github.com for the newest release; GitHub sees your IP. It never runs unless you press the button or tick the box.</p>
     </div>
   {/if}

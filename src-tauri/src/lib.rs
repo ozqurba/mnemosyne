@@ -10,6 +10,7 @@ mod capture;
 mod geo;
 mod platform;
 mod library;
+mod browser;
 
 use db::{Card, Case, CaseInfo, Entity, EntityInput, Graph, Link, LinkInput, Position, Res, Source};
 use std::path::PathBuf;
@@ -574,6 +575,16 @@ async fn capture_take(app: AppHandle, s: State<'_, AppState>, lookup: bool, save
 }
 
 #[tauri::command]
+fn browsers_list() -> Vec<browser::Browser> {
+    browser::list()
+}
+
+#[tauri::command]
+fn open_link(url: String, browser: String, private: bool) -> Res<()> {
+    browser::open(&url, &browser, private)
+}
+
+#[tauri::command]
 fn library_list() -> Vec<library::LibTool> {
     library::list()
 }
@@ -657,7 +668,7 @@ pub fn run() {
             card_update, card_delete, card_link, clipboard_paste,
             tools_list, text_extract, import_apply, pty_open, pty_write, pty_resize, pty_close,
             tool_run, run_cancel, clipboard_text, clipboard_set_text,
-            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add
+            export_tables, export_file, open_folder, inbox_take, photo_data_url, tool_trust, tools_folder, undo, undo_state, group_begin, group_end, capture_open, capture_cancel, capture_take, photos_gps, app_info, update_check, open_url, places_online, library_list, library_add, browsers_list, open_link
         ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::Destroyed = e {

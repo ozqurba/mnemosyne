@@ -26,6 +26,8 @@ pub struct ToolInfo {
     pub file: String,
     /// Custom tools: why the file cannot be used.
     pub error: String,
+    /// It connects to the target itself (a scan): asked before every run.
+    pub active: bool,
 }
 
 /// What to start: program, arguments, and where the tool writes its files.
@@ -52,6 +54,7 @@ pub fn tools() -> Vec<ToolInfo> {
         command: String::new(),
         file: String::new(),
         error: String::new(),
+        active: false,
     };
     let mut v = vec![
         t("dig", "dig", vec!["Domain", "Host", "IP"], "DNS records: A, AAAA, MX, NS, TXT (or reverse DNS for an IP)"),

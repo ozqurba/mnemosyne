@@ -58,6 +58,16 @@ pub fn shell() -> String {
     })
 }
 
+/// Start a program that outlives the call (a browser, a file manager) and reap it when it
+/// exits, so no zombie process is left behind.
+pub fn spawn_detached(mut c: Command, what: &str) -> Result<(), String> {
+    let mut child = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not open {what}: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 /// Show a folder in the file manager.
 pub fn open_folder(p: &Path) -> Result<(), String> {
     let opener = if cfg!(windows) {
@@ -67,19 +77,14 @@ pub fn open_folder(p: &Path) -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    Command::new(opener)
-        .arg(p)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Could not open {}: {e}", p.display()))
+    let mut c = Command::new(opener);
+    c.arg(p);
+    spawn_detached(c, &p.display().to_string())
 }
 
 /// Open a web page in the default browser.
 pub fn open_url(url: &str) -> Result<(), String> {
-    let mut c = if cfg!(windows) {
+    let c = if cfg!(windows) {
         let mut c = Command::new("rundll32");
         c.args(["url.dll,FileProtocolHandler", url]);
         c
@@ -88,7 +93,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
         c.arg(url);
         c
     };
-    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| format!("Could not open the browser: {e}"))
+    spawn_detached(c, "the browser")
 }
 
 pub fn os_name() -> &'static str {

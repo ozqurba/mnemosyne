@@ -59,7 +59,10 @@ export type ToolInfo = {
   id: string; name: string; accepts: string[]; available: boolean; about: string;
   /** Added by the user: a file in the tools folder. */
   custom: boolean; trusted: boolean; command: string; file: string; error: string;
+  /** It connects to the target itself (a scan): asked before every run. */
+  active: boolean;
 };
+export type Browser = { id: string; name: string; private: boolean; always_private: boolean; path: string };
 export type RunStarted = { id: number; tool: string; value: string; command: string; dir: string };
 export type RunDone = {
   id: number; tool: string; value: string; code: number | null; cancelled: boolean;
@@ -137,6 +140,8 @@ export const api = {
   tools: () => invoke<ToolInfo[]>("tools_list"),
   toolTrust: (id: string) => invoke<void>("tool_trust", { id }),
   toolsFolder: () => invoke<string>("tools_folder"),
+  browsers: () => invoke<Browser[]>("browsers_list"),
+  openLink: (url: string, browser: string, isPrivate: boolean) => invoke<void>("open_link", { url, browser, private: isPrivate }),
   library: () => invoke<LibTool[]>("library_list"),
   libraryAdd: (file: string, replace = false) => invoke<void>("library_add", { file, replace }),
   textExtract: (text: string, tool: string, detail: string) =>

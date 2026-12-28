@@ -2,7 +2,8 @@
   import ToolLibrary from "./ToolLibrary.svelte";
   import { api, fileUrl, typeColor, ENTITY_TYPES, LINK_TYPES, CONFIDENCE, type Source, type Entity, type Link } from "./api";
   import { untrack } from "svelte";
-  import { app, act, ask, entityById, cardById, nameOf, toast } from "./state.svelte";
+  import { app, act, ask, entityById, cardById, nameOf, toast, openLink } from "./state.svelte";
+  import { linksOf } from "./links";
   import { errText, type ToolInfo } from "./api";
   import { visible, shortestPath, mostConnected, brokers, groups } from "./analysis";
 
@@ -29,6 +30,13 @@
   }
 
   async function runTool(t: ToolInfo, e: Entity) {
+    if (t.active) {
+      const yes = await ask(
+        `${t.name} connects to ${e.value} itself, from your IP address (or VPN). The target can see and log it.\n\nScan only what you may scan.`,
+        `Run ${t.name}`,
+      );
+      if (!yes) return;
+    }
     if (t.custom && !t.trusted) {
       const yes = await ask(
         `Run a tool from your tools folder?\n\n${t.file}\n\nIt runs this on your computer, with the node's value in place of {value}:\n\n${t.command}\n\nOnly approve files you wrote or have read. If the file changes, you are asked again.`,
@@ -71,6 +79,7 @@
   const entity = $derived(one?.kind === "entity" ? entityById(one.id) : undefined);
   const link = $derived(one?.kind === "link" ? app.graph.links.find((l) => l.id === one.id) : undefined);
   const card = $derived(one?.kind === "card" ? cardById(one.id) : undefined);
+  const entLinks2 = $derived(entity ? linksOf(entity) : []);
   const selEntities = $derived(sel.filter((s) => s.kind === "entity").map((s) => entityById(s.id)).filter((e): e is Entity => !!e));
 
   // ---- entity form (a copy, saved with the Save button or Ctrl+Enter) ----
@@ -222,6 +231,36 @@
 
   {#if entity && ef}
     <h3>Node <span class="muted">#{entity.id}</span></h3>
+    <div class="who" title={entity.value}><span class="dot" style="border-color:{typeColor(entity.type)}"></span><span class="muted">{entity.type}</span> {entity.label || entity.value}</div>
+    <h3>Run a tool</h3>
+    <div class="tools">
+      {#each tools.filter((t) => t.accepts.includes(entity.type)) as t (t.id)}
+        <button
+          class:mine={t.custom}
+          disabled={!t.available}
+          title={t.available ? `${t.about}${t.custom ? `\n${t.file}` : ""}` : `${t.name} is not installed (or not in PATH)`}
+          onclick={() => runTool(t, entity)}>{t.name}</button
+        >
+      {/each}
+      {#each tools.filter((t) => t.error) as t (t.id)}
+        <button class="broken" title={`${t.file}: ${t.error}`} onclick={() => toast(`${t.file}: ${t.error}`, true)}>{t.name} ⚠</button>
+      {/each}
+      {#if canCapture && ["URL", "Domain", "Host"].includes(entity.type)}
+        <button class="capture" title="Open the page and keep a picture and the HTML as evidence" onclick={() => openCapture(entity)}>Capture page</button>
+      {/if}
+      <button class="ghost small muted" title="Ready-made tools to add, or write your own" onclick={() => (showLibrary = true)}>+ More tools</button>
+    </div>
+
+    {#if entLinks2.length}
+      <h3>Open in browser</h3>
+      <div class="open">
+        {#each entLinks2 as u (u)}
+          <button class="ghost text" title={`${u}\nOpens in the browser you picked`} onclick={() => openLink(u)}>↗ {u.replace(/^https?:\/\//, "")}</button>
+        {/each}
+      </div>
+    {/if}
+
+    <h3>Details</h3>
     <div onkeydown={(e) => onFormKey(e, saveEntity)} role="group">
       <div class="row">
         <div style="width:45%">
@@ -260,25 +299,6 @@
         <span class="grow"></span>
         <button class="danger" onclick={() => act(() => api.entityDelete(entity.id), "Node deleted")}>Delete</button>
       </div>
-    </div>
-
-    <h3>Run a tool</h3>
-    <div class="tools">
-      {#each tools.filter((t) => t.accepts.includes(entity.type)) as t (t.id)}
-        <button
-          class:mine={t.custom}
-          disabled={!t.available}
-          title={t.available ? `${t.about}${t.custom ? `\n${t.file}` : ""}` : `${t.name} is not installed (or not in PATH)`}
-          onclick={() => runTool(t, entity)}>{t.name}</button
-        >
-      {/each}
-      {#each tools.filter((t) => t.error) as t (t.id)}
-        <button class="broken" title={`${t.file}: ${t.error}`} onclick={() => toast(`${t.file}: ${t.error}`, true)}>{t.name} ⚠</button>
-      {/each}
-      {#if canCapture && ["URL", "Domain", "Host"].includes(entity.type)}
-        <button class="capture" title="Open the page and keep a picture and the HTML as evidence" onclick={() => openCapture(entity)}>Capture page</button>
-      {/if}
-      <button class="ghost small muted" title="Ready-made tools to add, or write your own" onclick={() => (showLibrary = true)}>+ More tools</button>
     </div>
 
     <h3>Links ({entLinks.length})</h3>
@@ -476,6 +496,11 @@
   .radio input { width: auto; }
   .keys { line-height: 2; color: var(--muted); }
   .tools { display: flex; flex-wrap: wrap; gap: 4px; }
+  .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: -2px 0 4px; }
+  .who .muted { font-weight: 400; margin-right: 4px; }
+  .who .dot { display: inline-block; width: 9px; height: 9px; border: 2px solid; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .open { display: flex; flex-direction: column; align-items: flex-start; }
+  .open button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1e5fd2; padding: 2px 4px; }
   .legend { padding: 1px 2px; font-size: 13px; }
   .legend.off { opacity: 0.4; text-decoration: line-through; }
   .steps { margin-top: 8px; border-left: 3px solid #d23030; padding-left: 6px; }

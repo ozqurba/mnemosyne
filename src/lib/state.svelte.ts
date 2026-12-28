@@ -33,6 +33,8 @@ export const app = $state({
   /** A photo or note being dragged from the right panel. */
   dragCard: null as { id: number; x: number; y: number; label: string } | null,
   ask: null as { message: string; ok: string; resolve: (yes: boolean) => void } | null,
+  /** The "Open links in" chooser is open; resolves with false when cancelled. */
+  pickBrowser: null as { resolve: (chosen: boolean) => void } | null,
   /** Candidates waiting for review before they go on the graph. */
   preview: null as Batch | null,
   /** Reviews waiting their turn (files from imports/ while another review is open). */
@@ -55,6 +57,31 @@ export function ask(message: string, ok = "Delete"): Promise<boolean> {
   return new Promise((resolve) => {
     app.ask = { message, ok, resolve: (yes) => { app.ask = null; resolve(yes); } };
   });
+}
+
+/** Ask which browser opens links (and remember it). */
+export function chooseBrowser(): Promise<boolean> {
+  return new Promise((resolve) => {
+    app.pickBrowser = { resolve: (chosen) => { app.pickBrowser = null; resolve(chosen); } };
+  });
+}
+
+export const linkPrefs = () => ({
+  browser: localStorage.getItem("browser") ?? "",
+  name: localStorage.getItem("browser-name") ?? "",
+  private: localStorage.getItem("browser-private") !== "0",
+});
+
+/** Open a web page in the browser the user picked; asks the first time. */
+export async function openLink(url: string) {
+  if (!linkPrefs().browser && !(await chooseBrowser())) return;
+  const p = linkPrefs();
+  try {
+    await api.openLink(url, p.browser, p.private);
+    toast(`Opened in ${p.browser === "system" ? "the default browser" : p.name}${p.private && p.browser !== "system" ? " (private)" : ""}`);
+  } catch (e) {
+    toast(errText(e), true);
+  }
 }
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

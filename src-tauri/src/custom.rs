@@ -50,6 +50,9 @@ pub struct ToolFile {
     /// How to install the program, shown when it is missing.
     #[serde(default)]
     pub install: String,
+    /// It connects to the target itself (nmap, httpx): the app asks before every run.
+    #[serde(default)]
+    pub active: bool,
     /// Who sees the value when it runs ("" nobody: it works on this computer).
     #[serde(default)]
     pub sends: String,
@@ -105,7 +108,8 @@ kept next to their .toml file). A [[lines]] block with type = \"this\" puts its
 named groups on the node itself as fields.
 
 Optional: about, install (how to get the program), homepage, sends (who sees
-the value: a website, or the target itself), file = \"*.json\"
+the value: a website, or the target itself), active = true (it connects to the
+target: asked before every run), file = \"*.json\"
 (read a file the tool writes instead of its output), link = \"label\" (link
 from the node to what was found; \"\" for none).
 
@@ -247,6 +251,7 @@ pub fn list() -> Vec<ToolInfo> {
                     command: display(&t.command),
                     file,
                     error: String::new(),
+                    active: t.active,
                 },
                 Err(e) => ToolInfo {
                     id: format!("x:{stem}"),
@@ -259,6 +264,7 @@ pub fn list() -> Vec<ToolInfo> {
                     command: String::new(),
                     file,
                     error: e,
+                    active: false,
                 },
             }
         })
