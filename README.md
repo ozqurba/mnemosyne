@@ -3,20 +3,39 @@
 > "...a block of wax... the gift of Memory, the mother of the Muses." (Plato, *Theaetetus*)
 
 A detective board for investigations: link graph in the middle, case info on the left,
-screenshots and notes on the right. Plan and roadmap: [PLAN.md](PLAN.md).
+screenshots and notes on the right, tool runs and a terminal at the bottom. Linux only for now.
+Design notes and milestones: [PLAN.md](PLAN.md).
+
+Mnemosyne runs the tools you point it at (Sherlock, Holehe, Maigret, SpiderFoot…) and keeps what
+they find. Use it on your own data, on cases you are allowed to work, and within the law where
+you are.
 
 ## Install
+
+**Packages:** take the `.deb`, `.rpm` or `.AppImage` from
+[Releases](https://github.com/ozqurba/mnemosyne/releases). Packages install `mnemosyne` only;
+for the short `mnemo push` command, add `ln -s "$(command -v mnemosyne)" ~/.local/bin/mnemo`
+(or use `mnemosyne push`, which is the same).
+
+**From source:**
 
 ```bash
 ./install.sh
 ```
 
-Builds a release binary and installs it for your user (`~/.local/bin`, app menu, icon).
-Needs Rust (`rustup`), Node 20+ and the WebKitGTK dev packages:
+Builds a release binary and installs it for your user (`~/.local/bin/mnemosyne`, `mnemo`, app
+menu, icon; no sudo). Needs Rust (`rustup`), Node 20.19+ and the WebKitGTK dev packages:
 
 ```bash
+# Fedora
 sudo dnf install webkit2gtk4.1-devel gtk3-devel librsvg2-devel libappindicator-gtk3-devel libsoup3-devel
+# Debian, Ubuntu
+sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev
 ```
+
+The tools themselves are not bundled. Install the ones you want (`dig`, `whois`,
+`pipx install sherlock-project`, `pipx install maigret`, `pipx install holehe`, SpiderFoot);
+buttons for missing ones are greyed out.
 
 ## Run while developing
 
@@ -27,7 +46,7 @@ npm run tauri dev
 
 | Variable / flag | What it does |
 |---|---|
-| `MNEMOSYNE_ROOT` | Folder for cases. Default: `~/panopticon/evidence` (git-ignored), else `~/mnemosyne-cases` |
+| `MNEMOSYNE_ROOT` | Folder for cases. Else the path written in `~/.config/mnemosyne/root`, else `~/Mnemosyne` |
 | `--case <slug>` or `MNEMOSYNE_CASE` | Open this case at start |
 
 ## Desktops
@@ -88,7 +107,7 @@ same review window. If one node is selected, the new nodes can be linked to it.
 Any file dropped into a case's `imports/` folder shows up in the review window within a few
 seconds (or the next time the case is opened). The format is recognised from the content:
 Sherlock CSV, Holehe CSV, Maigret `--json simple`, SpiderFoot JSON, a Constellation CSV (as
-exported here or by `tools/sf2constellation`), Mnemosyne JSON, or any text, from which
+exported here), Mnemosyne JSON, or any text, from which
 indicators are picked out. Handled files move to `imports/done/`; unreadable ones to
 `imports/failed/` with a `.why.txt`.
 
@@ -112,14 +131,24 @@ It sends to the case open in the app last, or to `--case SLUG`. A script can wri
 
 - `graph.png` (2× size) and `graph.svg`, with the photos embedded
 - `nodes.csv`, `links.csv`, `evidence.csv` (with SHA-256)
-- `constellation.csv`: in Constellation, File → Import → From File, Analytic Graph. Columns
-  are the same as `tools/sf2constellation`, so a saved import template fits.
+- `constellation.csv`: in Constellation, File → Import → From File, Analytic Graph. The columns
+  never change, so an import template saved once fits every export.
 
 **Leave out people** drops Person, Email, Username, Account and Phone nodes, and the links and
 photos that only touch them, from every file. The folder's `README.txt` says when it was used.
 
 Every photo is hashed (SHA-256), saved once as `shots/<sha256>.<ext>`, and written to the case's
 `MANIFEST.csv` with its UTC time. Removing a photo from the board never deletes the file.
+
+## Tests
+
+```bash
+cd src-tauri && cargo test      # parsers, import, export, inbox, push
+npm run check                   # Svelte and TypeScript
+```
+
+`scripts/drive.sh` clicks and types in the real window for UI checks on Hyprland (needs
+ydotool, wtype, grim).
 
 ## Case folder
 

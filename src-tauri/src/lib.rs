@@ -18,14 +18,24 @@ struct AppState {
     procs: Arc<Procs>,
 }
 
-/// Where cases live. MNEMOSYNE_ROOT wins; else ~/panopticon/evidence (git-ignored).
+/// Where cases live: MNEMOSYNE_ROOT, else the folder named in
+/// ~/.config/mnemosyne/root (one line, `~/` allowed), else ~/Mnemosyne.
 fn root() -> PathBuf {
     if let Ok(r) = std::env::var("MNEMOSYNE_ROOT") {
         return PathBuf::from(r);
     }
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-    let p = home.join("panopticon").join("evidence");
-    if p.exists() { p } else { home.join("mnemosyne-cases") }
+    let cfg = dirs::config_dir().map(|d| d.join("mnemosyne").join("root"));
+    if let Some(line) = cfg.and_then(|f| std::fs::read_to_string(f).ok()) {
+        let line = line.trim();
+        if !line.is_empty() {
+            return match line.strip_prefix("~/") {
+                Some(rest) => home.join(rest),
+                None => PathBuf::from(line),
+            };
+        }
+    }
+    home.join("Mnemosyne")
 }
 
 /// `mnemo push …` (or `mnemosyne push …`): write into a case's imports/ folder and exit.

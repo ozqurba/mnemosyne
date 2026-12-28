@@ -2,6 +2,9 @@
 name = "mnemosyne"
 version = "0.1.0"
 edition = "2021"
+description = "Detective board: link graph, screenshots and notes for investigations"
+license = "MIT"
+repository = "https://github.com/ozqurba/mnemosyne"
 
 [lib]
 name = "mnemosyne_lib"

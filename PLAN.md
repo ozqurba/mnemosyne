@@ -4,7 +4,7 @@
 
 A desktop detective board. Graph in the middle, my screenshots and notes on the right, case info and tools on the left, a terminal at the bottom. Think Constellation, laid out like a streamer's control panel, white background, black text.
 
-**Status:** side project, outside the roadmap (decided 2026-12-28). Not Tool 4, not in the park list.
+**Status:** v0.1. Every milestone below is done; the table in section 7 says what was not tested.
 
 ---
 
@@ -13,7 +13,6 @@ A desktop detective board. Graph in the middle, my screenshots and notes on the 
 | Topic | Decision |
 |---|---|
 | Name | Mnemosyne |
-| Place in roadmap | Separate side project |
 | Stack | Tauri 2 desktop app: Rust backend, TypeScript + Svelte frontend (Vite) |
 | Graph library | Cytoscape.js (image nodes, compound nodes, many layouts) |
 | Terminal | xterm.js in the frontend, a real PTY in Rust (`portable-pty`) |
@@ -46,11 +45,11 @@ Every panel can be collapsed and resized. The bottom terminal folds away.
 ## 3. Data model (one case = one folder)
 
 ```
-evidence/<case>/                # already in .gitignore
+<cases folder>/<case>/          # ~/Mnemosyne unless set otherwise
   mnemosyne.db                  # SQLite
   shots/<sha256>.png            # original screenshots, never changed
   imports/                      # raw tool outputs (json/csv), kept as they came
-  MANIFEST.csv                  # same columns as notes/EVIDENCE.md
+  MANIFEST.csv                  # one row per photo: file, sha256, source, UTC time
 ```
 
 Tables:
@@ -78,7 +77,7 @@ Four ways, all ending in the same **import preview**: a list of found entities a
 
    | Tool | How it runs | What becomes nodes |
    |---|---|---|
-   | SpiderFoot | `spiderfoot -s <target> -o json` | reuse the mapping in `tools/sf2constellation/convert.py` |
+   | SpiderFoot | `spiderfoot -s <target> -o json` | event types mapped to node types |
    | Sherlock | `sherlock <user> --csv --folderoutput <imports>` | Username → Account (site, url) |
    | Holehe | `holehe <email> --only-used --csv` | Email → Account (site) |
    | Maigret | `maigret <user> --json simple` | Username → Account, plus extra fields |
@@ -146,10 +145,10 @@ M1 must be solid before anything else. M2, M4 and M5 can be built in parallel af
 
 ## 9. Open points
 
-- `flowsint` in `~/tools/flowsint` is a similar open-source graph tool. Worth a look for ideas on entity types and adapters, not for code.
-- Case data lives under `evidence/`, so it stays out of git. The app's own code lives in `tools/mnemosyne/` and is committed.
+- `flowsint` is a similar open-source graph tool. Worth a look for ideas on entity types and adapters, not for code.
+- Case data lives outside the code folder, so it never ends up in git.
 
 ---
 
 ## Türkçe özet
-Mnemosyne, ortada grafik, sağda ekran görüntüleri, solda bilgi ve araç paneli, altta terminal olan bir dedektif masası. Yol haritasının dışında bir yan proje. Tauri 2 (Rust + Svelte), Cytoscape.js, xterm.js ve her vaka için bir SQLite dosyası kullanılacak. Fotoğraflar Ctrl+V ile gelir, SHA-256 ve UTC zamanı alınır, manifest'e yazılır; bir düğüme bağlanınca grafikte onun yanında görünür. Veri grafiğe dört yoldan girer: araç adaptörleri (SpiderFoot, Sherlock, Holehe, Maigret, dig/whois), terminalde seçilen metin, `imports/` klasörü ve `mnemo push` komutu. Hepsi önce bir önizleme listesinden geçer. Sıra: M0 kurulum, M1 masa, M2 kanıt, M3 sol panel, M4 terminal, M5 adaptörler, M6 dışa aktarım.
+Mnemosyne, ortada grafik, sağda ekran görüntüleri, solda bilgi ve araç paneli, altta terminal olan bir dedektif masası. Tauri 2 (Rust + Svelte), Cytoscape.js, xterm.js ve her vaka için bir SQLite dosyası kullanılacak. Fotoğraflar Ctrl+V ile gelir, SHA-256 ve UTC zamanı alınır, manifest'e yazılır; bir düğüme bağlanınca grafikte onun yanında görünür. Veri grafiğe dört yoldan girer: araç adaptörleri (SpiderFoot, Sherlock, Holehe, Maigret, dig/whois), terminalde seçilen metin, `imports/` klasörü ve `mnemo push` komutu. Hepsi önce bir önizleme listesinden geçer. Sıra: M0 kurulum, M1 masa, M2 kanıt, M3 sol panel, M4 terminal, M5 adaptörler, M6 dışa aktarım.
