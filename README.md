@@ -434,6 +434,9 @@ ydotool, wtype, grim).
 Mnemosyne is MIT licensed. **Mnemosyne → Third-party licences** lists every library and data
 set built into it, with its licence text; `npm run build` writes that list
 (`scripts/licenses.mjs`) from `cargo metadata` and `node_modules`, so it always matches the build.
+All of them are permissive (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0 used unchanged…); where a
+package offers a choice that includes the GPL, Mnemosyne takes the permissive one. The SVG export
+is Mnemosyne's own code (`src/lib/svg.ts`).
 The tools Mnemosyne runs (Sherlock, SpiderFoot, nmap…) are not part of it: you install them
 yourself and they keep their own licences.
 

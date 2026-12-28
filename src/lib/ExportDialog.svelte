@@ -1,14 +1,8 @@
-<script lang="ts" module>
-  import cytoscape from "cytoscape";
-  // @ts-expect-error: no type declarations for this plugin
-  import svgExport from "cytoscape-svg";
-  cytoscape.use(svgExport); // once, when the module loads
-</script>
-
 <script lang="ts">
   import type { Core } from "cytoscape";
   import { api, errText, PEOPLE } from "./api";
   import { app, toast } from "./state.svelte";
+  import { fromCy, graphSvg } from "./svg";
 
   let { cy, onclose }: { cy: Core; onclose: () => void } = $props();
 
@@ -75,7 +69,7 @@
           files.push("graph.png");
         }
         if (svg) {
-          const text: string = (cy as any).svg({ full: true, scale: 1, bg: "#ffffff" });
+          const text = graphSvg(fromCy(cy));
           dir = await api.exportFile(new TextEncoder().encode(text), dir, "graph.svg");
           files.push("graph.svg");
         }
