@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -170,7 +170,7 @@ impl Procs {
         let rec = serde_json::json!({ "tool": tool, "kind": kind, "value": value, "started_utc": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string() });
         std::fs::write(dir.join("run.json"), rec.to_string()).map_err(|e| e.to_string())?;
 
-        let mut child = Command::new(&plan.program)
+        let mut child = crate::platform::quiet(&plan.program)
             .args(&plan.args)
             .current_dir(&dir)
             .env("PATH", path_env())

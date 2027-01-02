@@ -8,7 +8,6 @@
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -155,15 +154,15 @@ pub fn sha256(bytes: &[u8]) -> String {
 /// The newest archive.org copy of `url`, if any (one request to archive.org).
 pub fn archive_lookup(url: &str) -> Option<String> {
     let api = format!("https://archive.org/wayback/available?url={}", encode(url));
-    let out = Command::new("curl").args(["-s", "--max-time", "30", &api]).output().ok()?;
+    let out = crate::platform::quiet("curl").args(["-s", "--max-time", "30", &api]).output().ok()?;
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
     j.pointer("/archived_snapshots/closest/url").and_then(|v| v.as_str()).map(String::from)
 }
 
 /// Ask archive.org to save `url` now. Public: anyone can then see the copy, and when it was made.
 pub fn archive_save(url: &str) -> Option<String> {
-    let out = Command::new("curl")
-        .args(["-s", "-o", "/dev/null", "-D", "-", "--max-time", "120", &format!("https://web.archive.org/save/{url}")])
+    let out = crate::platform::quiet("curl")
+        .args(["-s", "-o", if cfg!(windows) { "NUL" } else { "/dev/null" }, "-D", "-", "--max-time", "120", &format!("https://web.archive.org/save/{url}")])
         .output()
         .ok()?;
     let head = String::from_utf8_lossy(&out.stdout);

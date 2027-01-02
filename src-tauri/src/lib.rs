@@ -378,7 +378,7 @@ async fn update_check() -> Res<UpdateInfo> {
     tauri::async_runtime::spawn_blocking(|| {
         let api = "https://api.github.com/repos/ozqurba/mnemosyne/releases/latest";
         let curl = platform::which("curl").ok_or("curl is needed to check for updates")?;
-        let out = std::process::Command::new(curl)
+        let out = platform::quiet(curl)
             .args(["-s", "--max-time", "20", "-w", "\n%{http_code}", "-H", "Accept: application/vnd.github+json", "-A", "mnemosyne-update-check", api])
             .output()
             .map_err(|e| e.to_string())?;
@@ -782,19 +782,21 @@ async fn capture_take(app: AppHandle, s: State<'_, AppState>, lookup: bool, save
     })
 }
 
+// Looking for browsers and writing the registry take a moment on Windows: off the window's
+// thread, so the window does not freeze meanwhile.
 #[tauri::command]
-fn extension_targets() -> Vec<extension::Target> {
-    extension::targets()
+async fn extension_targets() -> Res<Vec<extension::Target>> {
+    tauri::async_runtime::spawn_blocking(extension::targets).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn extension_setup(browser: String) -> Res<String> {
-    extension::setup(&browser)
+async fn extension_setup(browser: String) -> Res<String> {
+    tauri::async_runtime::spawn_blocking(move || extension::setup(&browser)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn extension_remove(browser: String) -> Res<()> {
-    extension::remove(&browser)
+async fn extension_remove(browser: String) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || extension::remove(&browser)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -814,8 +816,8 @@ fn key_remove(name: String) -> Res<()> {
 }
 
 #[tauri::command]
-fn browsers_list() -> Vec<browser::Browser> {
-    browser::list()
+async fn browsers_list() -> Res<Vec<browser::Browser>> {
+    tauri::async_runtime::spawn_blocking(browser::list).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

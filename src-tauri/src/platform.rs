@@ -58,6 +58,19 @@ pub fn shell() -> String {
     })
 }
 
+/// A console program run in the background (a tool, curl, reg). The app is a window program
+/// on Windows, so each console program would open a console window of its own: not there.
+pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}
+
 /// Start a program that outlives the call (a browser, a file manager) and reap it when it
 /// exits, so no zombie process is left behind.
 pub fn spawn_detached(mut c: Command, what: &str) -> Result<(), String> {

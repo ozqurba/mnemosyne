@@ -162,7 +162,7 @@ pub fn setup(id: &str) -> Result<String, String> {
     fs::write(&m, serde_json::to_string_pretty(&host_manifest(&exe()?, *firefox)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     if cfg!(windows) {
         let key = reg_key(id).ok_or("No registry key for this browser")?;
-        let ok = std::process::Command::new("reg")
+        let ok = crate::platform::quiet("reg")
             .args(["add", &key, "/ve", "/t", "REG_SZ", "/d", &m.to_string_lossy(), "/f"])
             .status()
             .map(|s| s.success())
@@ -180,7 +180,7 @@ pub fn remove(id: &str) -> Result<(), String> {
     let _ = fs::remove_file(manifest_path(id));
     if cfg!(windows) {
         if let Some(key) = reg_key(id) {
-            let _ = std::process::Command::new("reg").args(["delete", &key, "/f"]).status();
+            let _ = crate::platform::quiet("reg").args(["delete", &key, "/f"]).status();
         }
     }
     Ok(())

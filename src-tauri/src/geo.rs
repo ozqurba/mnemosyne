@@ -42,7 +42,7 @@ pub fn search_online(q: &str) -> Result<Vec<OnlinePlace>, String> {
     }
     let curl = crate::platform::which("curl").ok_or("curl is needed to search online")?;
     let ua = format!("Mnemosyne/{} (+{})", env!("CARGO_PKG_VERSION"), env!("CARGO_PKG_REPOSITORY"));
-    let out = std::process::Command::new(curl)
+    let out = crate::platform::quiet(curl)
         .args(["-s", "--max-time", "20", "-G", "-A", &ua, "--data-urlencode", &format!("q={q}")])
         .args(["--data-urlencode", "format=jsonv2", "--data-urlencode", "limit=6", "--data-urlencode", "accept-language=en"])
         .arg("https://nominatim.openstreetmap.org/search")

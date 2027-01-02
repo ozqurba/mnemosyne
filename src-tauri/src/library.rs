@@ -81,7 +81,7 @@ pub fn is_right_program(program: &std::path::Path, t: &crate::custom::ToolFile) 
 
 /// Does the program say it is the right one? (Its version output contains `text`.)
 fn says(program: &std::path::Path, args: &[String], text: &str) -> bool {
-    let mut c = std::process::Command::new(program);
+    let mut c = crate::platform::quiet(program);
     c.args(args).stdin(std::process::Stdio::null()).env("PATH", crate::platform::path_env());
     match c.output() {
         Ok(o) => {
